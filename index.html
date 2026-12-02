@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Recruitment HMJ</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="card">
+      <h1>Open Recruitment Himpunan Mahasiswa</h1>
+      <p class="subtitle">Masuk dengan Nama dan NIM (huruf kapital, contoh: G1A025110), pilih 2 departemen, unggah berkas, atur jadwal wawancara Zoom, dan cek status kelulusan.</p>
+    </header>
+
+    <!-- Bagian 1: Login Nama & NIM -->
+    <section id="login-section" class="card">
+      <h2>1. Masuk Peserta</h2>
+      <form id="login-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="nama-input">Nama Lengkap</label>
+            <input type="text" id="nama-input" placeholder="Contoh: Raka Pratama" required />
+          </div>
+          <div class="form-group">
+            <label for="nim-input">NIM (Huruf Kapital, Contoh: G1A025110)</label>
+            <input type="text" id="nim-input" placeholder="Contoh: G1A025110" style="text-transform: uppercase;" required />
+          </div>
+        </div>
+        <button type="submit" class="btn">Lanjutkan</button>
+      </form>
+      <div id="login-alert" class="alert hidden"></div>
+    </section>
+
+    <!-- Bagian 2: Klik Foto untuk Pilih 2 Departemen, Upload 3 Berkas & 2 Jadwal Wawancara -->
+    <section id="pendaftaran-section" class="card hidden">
+      <div class="status-bar">
+        <div>
+          Peserta: <strong id="sesi-nama"></strong> (<span id="sesi-nim"></span>)
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-secondary">Ganti Akun</button>
+      </div>
+
+      <div id="sudah-lengkap-banner" class="alert hidden"></div>
+
+      <div id="area-pendaftaran-utama">
+        <h2>2. Klik Foto untuk Memilih 2 Departemen</h2>
+        <p class="muted">Klik pertama menjadi <strong>Pilihan 1</strong>, klik kedua menjadi <strong>Pilihan 2</strong>. Klik lagi kartu yang sudah dipilih untuk membatalkan.</p>
+        <div id="dept-list" class="dept-grid"></div>
+
+        <div class="selection-summary">
+          <div>Pilihan 1: <strong id="ringkasan-pilihan-1">Belum dipilih</strong></div>
+          <div>|</div>
+          <div>Pilihan 2: <strong id="ringkasan-pilihan-2">Belum dipilih</strong></div>
+          <button type="button" id="reset-pilihan-btn" class="btn btn-secondary" style="margin-left:auto; padding: 6px 12px; font-size: 0.85rem;">Reset Pilihan</button>
+        </div>
+
+        <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--border);" />
+
+        <h2>3. Upload Berkas</h2>
+        <form id="daftar-form">
+          <div class="form-group">
+            <label for="motivation-letter">Motivation Letter (PDF, maks. 3 MB)</label>
+            <input type="file" id="motivation-letter" accept=".pdf,application/pdf" required />
+          </div>
+
+          <div class="form-group">
+            <label for="cv-file">CV / Curriculum Vitae (PDF, maks. 3 MB)</label>
+            <input type="file" id="cv-file" accept=".pdf,application/pdf" required />
+          </div>
+
+          <div class="form-group">
+            <label for="pas-foto">Pas Foto 3x4 (JPG/PNG, maks. 3 MB)</label>
+            <input type="file" id="pas-foto" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn">Kirim Pendaftaran</button>
+        </form>
+        <div id="form-alert" class="alert hidden"></div>
+
+        <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--border);" />
+
+        <!-- Bagian 3: Jadwal Wawancara Zoom (2 Departemen Terpilih) -->
+        <div id="wawancara-box">
+          <h2>4. Pilih 2 Jadwal Wawancara (Zoom)</h2>
+          <p class="muted">Opsi jadwal hanya muncul untuk <strong>2 departemen yang sudah kamu pilih</strong>.</p>
+
+          <div class="form-grid" style="margin-top: 12px;">
+            <div class="form-group">
+              <label for="slot-select-1">Jadwal Wawancara — <span id="label-dept-wawancara-1">Pilihan 1</span></label>
+              <select id="slot-select-1">
+                <option value="">-- Pilih 2 departemen terlebih dahulu --</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="slot-select-2">Jadwal Wawancara — <span id="label-dept-wawancara-2">Pilihan 2</span></label>
+              <select id="slot-select-2">
+                <option value="">-- Pilih 2 departemen terlebih dahulu --</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" id="booking-btn" class="btn">Konfirmasi 2 Jadwal Wawancara</button>
+            <button type="button" id="refresh-jadwal-btn" class="btn btn-secondary">Muat Ulang Jadwal</button>
+          </div>
+          <div id="jadwal-alert" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <!-- Bagian Ganti Jadwal Wawancara (Jika Berhalangan di Kemudian Hari) -->
+      <div id="ganti-jadwal-box" class="hidden" style="margin-top: 20px;">
+        <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border);" />
+        <h2>Ganti Jadwal Wawancara (Jika Berhalangan)</h2>
+        <p class="muted">Gunakan bagian ini jika kamu berhalangan pada jadwal sebelumnya. Kuota jadwal lama otomatis dikembalikan dan jadwal baru akan diperbarui.</p>
+        <div id="jadwal-aktif-info" class="selection-summary" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 14px;"></div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="ganti-slot-1">Jadwal Baru — <span id="label-ganti-1">Pilihan 1</span></label>
+            <select id="ganti-slot-1">
+              <option value="">-- Memuat jadwal... --</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ganti-slot-2">Jadwal Baru — <span id="label-ganti-2">Pilihan 2</span></label>
+            <select id="ganti-slot-2">
+              <option value="">-- Memuat jadwal... --</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="ganti-jadwal-btn" class="btn">Simpan Perubahan Jadwal</button>
+        <div id="ganti-jadwal-alert" class="alert hidden"></div>
+      </div>
+    </section>
+
+    <!-- Bagian 4: Cek Status Kelulusan Berdasarkan NIM -->
+    <section id="cek-status-section" class="card">
+      <h2>Cek Status Pendaftaran, Jadwal Zoom & Kelulusan</h2>
+      <p class="muted">Masukkan NIM (huruf kapital, contoh: G1A025110) untuk melihat status berkas, jadwal wawancara Zoom, dan hasil kelulusan.</p>
+      <form id="cek-status-form" style="margin-top: 12px;">
+        <div class="form-grid" style="margin-top: 0; align-items: end;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="cek-nim-input">NIM Peserta</label>
+            <input type="text" id="cek-nim-input" placeholder="Contoh: G1A025110" style="text-transform: uppercase;" required />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <button type="submit" id="cek-status-btn" class="btn">Cek Status</button>
+          </div>
+        </div>
+      </form>
+      <div id="cek-status-alert" class="alert hidden"></div>
+      <div id="cek-status-hasil" class="selection-summary hidden" style="flex-direction: column; align-items: flex-start; gap: 8px;"></div>
+    </section>
+  </main>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
