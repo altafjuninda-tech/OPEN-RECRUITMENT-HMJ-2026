@@ -44,8 +44,17 @@ function showToast(message) {
 }
 
 function handleImageFallback(imgEl) {
-  if (!imgEl || imgEl.dataset.fallbackApplied) return;
-  imgEl.dataset.fallbackApplied = '1';
+  if (!imgEl) return;
+
+  // Jika carouselImage belum ada di folder, jatuh ke foto departemen utama dulu
+  if (imgEl.dataset.fallbackSrc && !imgEl.dataset.deptFallbackTried) {
+    imgEl.dataset.deptFallbackTried = '1';
+    imgEl.src = imgEl.dataset.fallbackSrc;
+    return;
+  }
+
+  if (imgEl.dataset.svgFallbackApplied) return;
+  imgEl.dataset.svgFallbackApplied = '1';
   imgEl.src =
     'data:image/svg+xml;charset=UTF-8,' +
     encodeURIComponent(
@@ -83,14 +92,19 @@ function renderHeroCarousel() {
   const dotsWrap = document.getElementById('hero-dots');
   if (!slidesWrap || !dotsWrap || !Array.isArray(APP_CONFIG.DEPARTMENTS)) return;
 
-  slidesWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => `
-    <img
-      src="${dept.image}"
-      alt="Foto Departemen ${dept.name}"
-      class="hero-slide-img ${idx === 0 ? 'active' : ''}"
-      onerror="handleImageFallback(this)"
-    />
-  `).join('');
+  slidesWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => {
+    const primarySrc = dept.carouselImage || dept.image;
+    const fallbackSrc = dept.carouselImage ? dept.image : '';
+    return `
+      <img
+        src="${primarySrc}"
+        data-fallback-src="${fallbackSrc}"
+        alt="Carousel Departemen ${dept.name}"
+        class="hero-slide-img ${idx === 0 ? 'active' : ''}"
+        onerror="handleImageFallback(this)"
+      />
+    `;
+  }).join('');
 
   dotsWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => `
     <button

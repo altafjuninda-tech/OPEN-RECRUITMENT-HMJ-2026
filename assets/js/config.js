@@ -1,5 +1,5 @@
 const APP_CONFIG = {
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a9l8O6AvFOkX7AmNvI9riM1mtvUBH0Vk8PhNMpsOA3_JffGyTQ-ITD4D-RAXOldrg/exec',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a91806AvF0kX7AmNVt9rimM1mtvUBH0Vk8PhNMpS0A3_JffGyTQ-ITD4D-RAXOldrg/exec',
 
   QUOTES: [
     '"Suara yang beresonansi lahir dari keberanian melangkah dan berjuang bersama untuk KBMK Unsoed."',
@@ -13,6 +13,7 @@ const APP_CONFIG = {
       name: 'Sekbend',
       tagline: 'Administrasi, tata kelola surat, LPJ & manajemen keuangan',
       image: 'assets/img/dept-sekben.jpg',
+      carouselImage: 'assets/img/carousel-sekben.jpg',
       accent: '#dc2626',
       accentDark: '#7f1d1d',
       prokers: [
@@ -28,6 +29,7 @@ const APP_CONFIG = {
       name: 'PSDM',
       tagline: 'Kaderisasi, pengembangan kepemimpinan & regenerasi',
       image: 'assets/img/dept-psdm.jpg',
+      carouselImage: 'assets/img/carousel-psdm.jpg',
       accent: '#2563eb',
       accentDark: '#1e3a8a',
       prokers: [
@@ -45,6 +47,7 @@ const APP_CONFIG = {
       name: 'Sosial',
       tagline: 'Pengabdian masyarakat, kebencanaan & aksi sosial',
       image: 'assets/img/dept-sosial.jpg',
+      carouselImage: 'assets/img/carousel-sosial.jpg',
       accent: '#059669',
       accentDark: '#064e3b',
       prokers: [
@@ -61,6 +64,7 @@ const APP_CONFIG = {
       name: 'Kastrad',
       tagline: 'Kajian isu strategis, advokasi & ruang aspirasi',
       image: 'assets/img/dept-kastrad.jpg',
+      carouselImage: 'assets/img/carousel-kastrad.jpg',
       accent: '#7c3aed',
       accentDark: '#4c1d95',
       prokers: [
@@ -77,6 +81,7 @@ const APP_CONFIG = {
       name: 'Pendpro',
       tagline: 'Prestasi akademik, keilmiahan, olimpiade & edukasi medis',
       image: 'assets/img/dept-pendpro.jpg',
+      carouselImage: 'assets/img/carousel-pendpro.jpg',
       accent: '#0284c7',
       accentDark: '#0c4a6e',
       prokers: [
@@ -93,6 +98,7 @@ const APP_CONFIG = {
       name: 'Kesma',
       tagline: 'Kesejahteraan mahasiswa, kewirausahaan & atribut identitas',
       image: 'assets/img/dept-kesma.jpg',
+      carouselImage: 'assets/img/carousel-kesma.jpg',
       accent: '#d97706',
       accentDark: '#78350f',
       prokers: [
@@ -108,6 +114,7 @@ const APP_CONFIG = {
       name: 'Medikom',
       tagline: 'Desain grafis, publikasi media sosial & dokumentasi',
       image: 'assets/img/dept-medikom.jpg',
+      carouselImage: 'assets/img/carousel-medikom.jpg',
       accent: '#db2777',
       accentDark: '#831843',
       prokers: [
@@ -123,6 +130,7 @@ const APP_CONFIG = {
       name: 'Interna',
       tagline: 'Ikatan internal, budaya organisasi & kebersamaan KBMK',
       image: 'assets/img/dept-interna.jpg',
+      carouselImage: 'assets/img/carousel-interna.jpg',
       accent: '#e11d2e',
       accentDark: '#881337',
       prokers: [
@@ -139,6 +147,7 @@ const APP_CONFIG = {
       name: 'Externa',
       tagline: 'Relasi eksternal, pendelegasian & jejaring antarlembaga',
       image: 'assets/img/dept-externa.jpg',
+      carouselImage: 'assets/img/carousel-externa.jpg',
       accent: '#0d9488',
       accentDark: '#134e4a',
       prokers: [
@@ -153,6 +162,7 @@ const APP_CONFIG = {
       name: 'Litbang',
       tagline: 'Evaluasi kinerja, perumusan arah gerak & pengembangan organisasi',
       image: 'assets/img/dept-litbang.jpg',
+      carouselImage: 'assets/img/carousel-litbang.jpg',
       accent: '#4f46e5',
       accentDark: '#312e81',
       prokers: [
