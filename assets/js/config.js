@@ -1,6 +1,6 @@
 const APP_CONFIG = {
   // Ganti dengan URL Web App Google Apps Script (/exec) yang sudah di-deploy
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/GANTI_DENGAN_DEPLOYMENT_ID_KAMU/exec',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a9l8O6AvFOkX7AmNvI9riM1mtvUBH0Vk8PhNMpsOA3_JffGyTQ-ITD4D-RAXOldrg/exec',
 
   // Kata-kata bijak yang berganti di bagian atas Tampilan 1
   QUOTES: [
