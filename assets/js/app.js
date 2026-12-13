@@ -1,613 +1,773 @@
-const SESSION_KEY = "oprec_hmj_peserta";
+const STORAGE_KEYS = {
+  SESSION_NIM: 'RJ_2728_ACTIVE_NIM',
+  PROFILES: 'RJ_2728_PROFILES_V1',
+  SLOTS: 'RJ_2728_SLOTS_V1'
+};
 
-const loginSection = document.getElementById("login-section");
-const pendaftaranSection = document.getElementById("pendaftaran-section");
-const loginForm = document.getElementById("login-form");
-const loginAlert = document.getElementById("login-alert");
-const namaInput = document.getElementById("nama-input");
-const nimInput = document.getElementById("nim-input");
+const state = {
+  currentView: 'home',
+  slideIndex: 0,
+  quoteIndex: 0,
+  selectedDepts: [], // maks 2 item: [deptId1, deptId2]
+  selectedSlotId: '',
+  slots: [],
+  uploads: {
+    ml: null,     // { name, base64, mimeType, url }
+    cv: null,
+    photo: null
+  }
+};
 
-const sesiNama = document.getElementById("sesi-nama");
-const sesiNim = document.getElementById("sesi-nim");
-const logoutBtn = document.getElementById("logout-btn");
+// ==================== INISIALISASI ====================
+document.addEventListener('DOMContentLoaded', async () => {
+  state.slots = loadSlotsFromCacheOrDefault();
+  renderHeroCarousel();
+  startCarouselRotation();
+  renderDepartmentsGrid();
+  renderSlotsGrid();
+  hydrateFromSavedSession();
 
-const sudahLengkapBanner = document.getElementById("sudah-lengkap-banner");
-const areaPendaftaranUtama = document.getElementById("area-pendaftaran-utama");
-
-const deptList = document.getElementById("dept-list");
-const ringkasan1 = document.getElementById("ringkasan-pilihan-1");
-const ringkasan2 = document.getElementById("ringkasan-pilihan-2");
-const resetPilihanBtn = document.getElementById("reset-pilihan-btn");
-
-const daftarForm = document.getElementById("daftar-form");
-const formAlert = document.getElementById("form-alert");
-const submitBtn = document.getElementById("submit-btn");
-
-const labelDeptWawancara1 = document.getElementById("label-dept-wawancara-1");
-const labelDeptWawancara2 = document.getElementById("label-dept-wawancara-2");
-const slotSelect1 = document.getElementById("slot-select-1");
-const slotSelect2 = document.getElementById("slot-select-2");
-const bookingBtn = document.getElementById("booking-btn");
-const refreshJadwalBtn = document.getElementById("refresh-jadwal-btn");
-const jadwalAlert = document.getElementById("jadwal-alert");
-
-const gantiJadwalBox = document.getElementById("ganti-jadwal-box");
-const jadwalAktifInfo = document.getElementById("jadwal-aktif-info");
-const labelGanti1 = document.getElementById("label-ganti-1");
-const labelGanti2 = document.getElementById("label-ganti-2");
-const gantiSlot1 = document.getElementById("ganti-slot-1");
-const gantiSlot2 = document.getElementById("ganti-slot-2");
-const gantiJadwalBtn = document.getElementById("ganti-jadwal-btn");
-const gantiJadwalAlert = document.getElementById("ganti-jadwal-alert");
-
-const cekStatusForm = document.getElementById("cek-status-form");
-const cekNimInput = document.getElementById("cek-nim-input");
-const cekStatusBtn = document.getElementById("cek-status-btn");
-const cekStatusAlert = document.getElementById("cek-status-alert");
-const cekStatusHasil = document.getElementById("cek-status-hasil");
-
-let pilihanDepartemen = [];
-let semuaSlots = [];
-let statusPesertaAktif = null;
-
-function toUpperNim(value) {
-  return String(value || "").trim().toUpperCase();
-}
-
-nimInput.addEventListener("input", () => {
-  nimInput.value = nimInput.value.toUpperCase();
+  // Sinkronisasi slot & link rapat dari Apps Script bila URL sudah dikonfigurasi
+  await syncSlotsFromBackend();
 });
 
-cekNimInput.addEventListener("input", () => {
-  cekNimInput.value = cekNimInput.value.toUpperCase();
-});
-
-function showAlert(el, msg) {
-  el.textContent = msg;
-  el.classList.remove("hidden");
+function normalizeNim(val) {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-function hideAlert(el) {
-  el.textContent = "";
-  el.classList.add("hidden");
+function showToast(message) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
-function getSession() {
-  const raw = sessionStorage.getItem(SESSION_KEY);
-  if (!raw) return null;
-  const parsed = JSON.parse(raw);
-  return {
-    nama: String(parsed.nama || "").trim(),
-    nim: toUpperNim(parsed.nim)
+function handleImageFallback(imgEl) {
+  if (imgEl.dataset.fallbackApplied) return;
+  imgEl.dataset.fallbackApplied = '1';
+  // Fallback SVG ringan jika file gambar belum tersedia di assets/img/
+  imgEl.src =
+    'data:image/svg+xml;charset=UTF-8,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+        <rect width="600" height="400" fill="#1f2937"/>
+        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#f9fafb" font-family="sans-serif" font-size="22" font-weight="bold">RESONANSI JUANG 27/28</text>
+      </svg>`
+    );
+}
+
+// ==================== NAVIGASI 3 TAMPILAN ====================
+function navigateTo(viewName) {
+  state.currentView = viewName;
+
+  document.querySelectorAll('.view-section').forEach((sec) => {
+    sec.classList.toggle('active', sec.id === `view-${viewName}`);
+  });
+
+  document.querySelectorAll('.nav-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+
+  if (viewName === 'home') {
+    hydrateFromSavedSession();
+  } else if (viewName === 'register') {
+    populateRegistrationFormFromSession();
+  } else if (viewName === 'announcement') {
+    prefillGraduationNim();
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ==================== CAROUSEL FOTO 10 DEPARTEMEN & GRADASI MATCHING ====================
+function renderHeroCarousel() {
+  const slidesWrap = document.getElementById('hero-slides');
+  const dotsWrap = document.getElementById('hero-dots');
+  if (!slidesWrap || !dotsWrap) return;
+
+  slidesWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => `
+    <img
+      src="${dept.image}"
+      alt="Foto Departemen ${dept.name}"
+      class="hero-slide-img ${idx === 0 ? 'active' : ''}"
+      onerror="handleImageFallback(this)"
+    />
+  `).join('');
+
+  dotsWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => `
+    <button
+      type="button"
+      class="hero-dot ${idx === 0 ? 'active' : ''}"
+      aria-label="Slide ${dept.name}"
+      onclick="setSlide(${idx})"
+    ></button>
+  `).join('');
+
+  applySlideTheme(0);
+}
+
+function applySlideTheme(idx) {
+  const dept = APP_CONFIG.DEPARTMENTS[idx] || APP_CONFIG.DEPARTMENTS[0];
+  const quote = APP_CONFIG.QUOTES[state.quoteIndex % APP_CONFIG.QUOTES.length];
+
+  document.querySelectorAll('.hero-slide-img').forEach((img, i) => {
+    img.classList.toggle('active', i === idx);
+  });
+
+  document.querySelectorAll('.hero-dot').forEach((dot, i) => {
+    dot.classList.toggle('active', i === idx);
+  });
+
+  const badge = document.getElementById('hero-dept-caption');
+  if (badge) badge.textContent = `Sorotan Departemen: ${dept.name} • ${dept.tagline}`;
+
+  const quoteEl = document.getElementById('hero-quote');
+  if (quoteEl) quoteEl.textContent = quote;
+
+  // Sinkronkan warna gradasi & aksen utama agar matching dengan foto departemen aktif
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--dynamic-primary', dept.accent || '#e11d2e');
+  rootStyle.setProperty('--dynamic-secondary', dept.accentDark || '#881337');
+  rootStyle.setProperty('--dynamic-tint', `${dept.accent || '#e11d2e'}16`);
+}
+
+function setSlide(idx) {
+  const total = APP_CONFIG.DEPARTMENTS.length;
+  state.slideIndex = ((idx % total) + total) % total;
+  applySlideTheme(state.slideIndex);
+}
+
+function nextSlide() {
+  state.quoteIndex = (state.quoteIndex + 1) % APP_CONFIG.QUOTES.length;
+  setSlide(state.slideIndex + 1);
+}
+
+function prevSlide() {
+  state.quoteIndex = (state.quoteIndex + APP_CONFIG.QUOTES.length - 1) % APP_CONFIG.QUOTES.length;
+  setSlide(state.slideIndex - 1);
+}
+
+function startCarouselRotation() {
+  setInterval(() => {
+    if (state.currentView === 'home') {
+      nextSlide();
+    }
+  }, 4200);
+}
+
+// ==================== PENYIMPANAN PROFIL PERSISTEN & GANTI AKUN ====================
+function getAllProfiles() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.PROFILES) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveProfileRecord(nim, data) {
+  const cleanNim = normalizeNim(nim);
+  if (!cleanNim) return;
+  const all = getAllProfiles();
+  all[cleanNim] = {
+    ...(all[cleanNim] || {}),
+    ...data,
+    nim: cleanNim,
+    updatedAt: new Date().toISOString()
   };
+  localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(all));
+  localStorage.setItem(STORAGE_KEYS.SESSION_NIM, cleanNim);
 }
 
-function isiDropdownSlotUntukDepartemen(selectEl, namaDept, urutanLabel) {
-  if (!namaDept) {
-    selectEl.innerHTML = `<option value="">-- Pilih ${urutanLabel} departemen terlebih dahulu --</option>`;
-    selectEl.disabled = true;
+function getActiveProfile() {
+  const nim = normalizeNim(localStorage.getItem(STORAGE_KEYS.SESSION_NIM));
+  if (!nim) return null;
+  const all = getAllProfiles();
+  return all[nim] || null;
+}
+
+function switchAccount() {
+  localStorage.removeItem(STORAGE_KEYS.SESSION_NIM);
+  state.selectedDepts = [];
+  state.selectedSlotId = '';
+  state.uploads = { ml: null, cv: null, photo: null };
+  document.getElementById('quick-start-form')?.reset();
+  document.getElementById('registration-form')?.reset();
+  updateSelectionUI();
+  renderSlotsGrid();
+  hydrateFromSavedSession();
+  showToast('Sesi direset. Silakan masuk dengan akun/NIM baru.');
+}
+
+function hydrateFromSavedSession() {
+  const profile = getActiveProfile();
+  const guestCard = document.getElementById('guest-entry-card');
+  const dashboard = document.getElementById('registered-dashboard');
+
+  if (!profile || !profile.isSubmitted) {
+    guestCard?.classList.remove('hidden');
+    dashboard?.classList.add('hidden');
     return;
   }
 
-  const cocok = semuaSlots.filter(
-    (s) => s.departemen.toLowerCase() === namaDept.toLowerCase() && s.sisa > 0
-  );
+  guestCard?.classList.add('hidden');
+  dashboard?.classList.remove('hidden');
 
-  if (cocok.length === 0) {
-    selectEl.innerHTML = `<option value="">-- Belum ada jadwal tersedia untuk ${namaDept} --</option>`;
-    selectEl.disabled = true;
-    return;
+  document.getElementById('profile-name').textContent = profile.nama || '-';
+  document.getElementById('profile-nim').textContent = `NIM: ${profile.nim}`;
+
+  const avatarEl = document.getElementById('profile-avatar');
+  if (avatarEl) {
+    const firstDept = APP_CONFIG.DEPARTMENTS.find((d) => d.id === (profile.departments || [])[0]);
+    avatarEl.src = profile.photoPreview || (firstDept ? firstDept.image : 'assets/img/dept-psdm.jpg');
   }
 
-  selectEl.disabled = false;
-  selectEl.innerHTML = `<option value="">-- Pilih jadwal wawancara ${namaDept} --</option>`;
-  cocok.forEach((s) => {
-    const opt = document.createElement("option");
-    opt.value = s.id_jadwal;
-    opt.textContent = `${s.tanggal} pukul ${s.waktu.replace(/:/g, ".")} (Sisa: ${s.sisa})`;
-    selectEl.appendChild(opt);
-  });
-}
+  const slotObj = state.slots.find((s) => s.id === profile.slotId) || profile.slotSnapshot || null;
+  const slotBadge = document.getElementById('summary-slot-badge');
+  const slotDetail = document.getElementById('summary-slot-detail');
 
-function sinkronkanOpsiWawancara() {
-  const dept1 = pilihanDepartemen[0] || "";
-  const dept2 = pilihanDepartemen[1] || "";
-
-  labelDeptWawancara1.textContent = dept1 ? `Pilihan 1 (${dept1})` : "Pilihan 1";
-  labelDeptWawancara2.textContent = dept2 ? `Pilihan 2 (${dept2})` : "Pilihan 2";
-
-  if (!dept1 || !dept2) {
-    slotSelect1.innerHTML = '<option value="">-- Pilih 2 departemen terlebih dahulu --</option>';
-    slotSelect2.innerHTML = '<option value="">-- Pilih 2 departemen terlebih dahulu --</option>';
-    slotSelect1.disabled = true;
-    slotSelect2.disabled = true;
-    return;
-  }
-
-  isiDropdownSlotUntukDepartemen(slotSelect1, dept1, "1");
-  isiDropdownSlotUntukDepartemen(slotSelect2, dept2, "2");
-}
-
-function updatePilihanUI() {
-  ringkasan1.textContent = pilihanDepartemen[0] || "Belum dipilih";
-  ringkasan2.textContent = pilihanDepartemen[1] || "Belum dipilih";
-
-  document.querySelectorAll(".dept-card").forEach((card) => {
-    const namaDept = card.dataset.nama;
-    const badge = card.querySelector(".dept-badge");
-
-    card.classList.remove("pick-1", "pick-2");
-    badge.textContent = "";
-
-    if (pilihanDepartemen[0] === namaDept) {
-      card.classList.add("pick-1");
-      badge.textContent = "Pilihan 1";
-    } else if (pilihanDepartemen[1] === namaDept) {
-      card.classList.add("pick-2");
-      badge.textContent = "Pilihan 2";
-    }
-  });
-
-  sinkronkanOpsiWawancara();
-}
-
-function handlePilihDepartemen(namaDept) {
-  hideAlert(formAlert);
-  const idx = pilihanDepartemen.indexOf(namaDept);
-
-  if (idx !== -1) {
-    pilihanDepartemen.splice(idx, 1);
-    updatePilihanUI();
-    return;
-  }
-
-  if (pilihanDepartemen.length < 2) {
-    pilihanDepartemen.push(namaDept);
-    updatePilihanUI();
-    return;
-  }
-
-  showAlert(formAlert, "Maksimal 2 departemen. Klik salah satu departemen yang sudah ditandai untuk menggantinya.");
-}
-
-function renderDepartemen() {
-  deptList.innerHTML = "";
-
-  CONFIG.DEPARTEMEN.forEach((dept) => {
-    const card = document.createElement("div");
-    card.className = "dept-card";
-    card.dataset.nama = dept.nama;
-
-    card.innerHTML = `
-      <span class="dept-badge"></span>
-      <img src="${dept.foto}" alt="Foto ${dept.nama}" />
-      <div class="dept-body">
-        <div class="dept-title">${dept.nama}</div>
-        <p class="muted">${dept.deskripsi}</p>
-      </div>
-    `;
-
-    card.addEventListener("click", () => handlePilihDepartemen(dept.nama));
-    deptList.appendChild(card);
-  });
-
-  updatePilihanUI();
-}
-
-function perbaruiBagianGantiJadwal() {
-  const p = statusPesertaAktif && statusPesertaAktif.pendaftaran;
-  const wList = (statusPesertaAktif && Array.isArray(statusPesertaAktif.wawancara))
-    ? statusPesertaAktif.wawancara
-    : [];
-
-  if (!p || wList.length === 0) {
-    gantiJadwalBox.classList.add("hidden");
-    return;
-  }
-
-  gantiJadwalBox.classList.remove("hidden");
-  labelGanti1.textContent = `Pilihan 1 (${p.departemen_pilihan_1})`;
-  labelGanti2.textContent = `Pilihan 2 (${p.departemen_pilihan_2})`;
-
-  jadwalAktifInfo.innerHTML = wList
-    .map((w) => `<div><strong>${w.urutan_pilihan || w.departemen}:</strong> ${w.jadwal_teks}</div>`)
-    .join("");
-
-  isiDropdownSlotUntukDepartemen(gantiSlot1, p.departemen_pilihan_1, "1");
-  isiDropdownSlotUntukDepartemen(gantiSlot2, p.departemen_pilihan_2, "2");
-}
-
-async function muatJadwalWawancara() {
-  hideAlert(jadwalAlert);
-  slotSelect1.disabled = true;
-  slotSelect2.disabled = true;
-  slotSelect1.innerHTML = '<option value="">-- Memuat jadwal... --</option>';
-  slotSelect2.innerHTML = '<option value="">-- Memuat jadwal... --</option>';
-
-  try {
-    const url = `${CONFIG.APPS_SCRIPT_URL}?action=jadwal&t=${Date.now()}`;
-    const res = await fetch(url);
-    const data = await res.json();
-
-    if (!data.ok) {
-      semuaSlots = [];
-      sinkronkanOpsiWawancara();
-      showAlert(jadwalAlert, data.message || "Gagal memuat jadwal wawancara.");
-      return;
-    }
-
-    semuaSlots = data.slots || [];
-    sinkronkanOpsiWawancara();
-    perbaruiBagianGantiJadwal();
-  } catch (err) {
-    semuaSlots = [];
-    sinkronkanOpsiWawancara();
-    showAlert(jadwalAlert, "Tidak dapat mengambil jadwal dari server.");
-  }
-}
-
-async function cekStatusPesertaLogin(nim) {
-  try {
-    const url = `${CONFIG.APPS_SCRIPT_URL}?action=cek_status&nim=${encodeURIComponent(nim)}&t=${Date.now()}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if (!data.ok) {
-      statusPesertaAktif = null;
-      sudahLengkapBanner.classList.add("hidden");
-      areaPendaftaranUtama.classList.remove("hidden");
-      gantiJadwalBox.classList.add("hidden");
-      return;
-    }
-
-    statusPesertaAktif = data;
-    const p = data.pendaftaran;
-    const wList = Array.isArray(data.wawancara) ? data.wawancara : [];
-
-    if (data.sudah_lengkap) {
-      areaPendaftaranUtama.classList.add("hidden");
-      showAlert(
-        sudahLengkapBanner,
-        `NIM ${nim} sudah melengkapi pendaftaran berkas dan jadwal wawancara (${p.departemen_pilihan_1} & ${p.departemen_pilihan_2}). Pengisian ulang dikunci; jika berhalangan wawancara, silakan ganti jadwal di bawah.`
-      );
-      perbaruiBagianGantiJadwal();
-    } else {
-      areaPendaftaranUtama.classList.remove("hidden");
-      sudahLengkapBanner.classList.add("hidden");
-      if (p && p.departemen_pilihan_1 && p.departemen_pilihan_2) {
-        pilihanDepartemen = [p.departemen_pilihan_1, p.departemen_pilihan_2];
-        updatePilihanUI();
-      }
-      if (wList.length > 0) {
-        perbaruiBagianGantiJadwal();
-      } else {
-        gantiJadwalBox.classList.add("hidden");
-      }
-    }
-  } catch (err) {
-    // Biarkan form tetap bisa dipakai jika gagal cek awal
-  }
-}
-
-function syncUI() {
-  const peserta = getSession();
-  if (peserta && peserta.nama && peserta.nim) {
-    sesiNama.textContent = peserta.nama;
-    sesiNim.textContent = peserta.nim;
-    if (!cekNimInput.value) {
-      cekNimInput.value = peserta.nim;
-    }
-    loginSection.classList.add("hidden");
-    pendaftaranSection.classList.remove("hidden");
-    renderDepartemen();
-    muatJadwalWawancara();
-    cekStatusPesertaLogin(peserta.nim);
+  if (slotObj) {
+    slotBadge.textContent = slotObj.label;
+    slotDetail.textContent = 'Jadwal wawancara terkonfirmasi. Gunakan tombol Google Meet atau Zoom di bawah saat sesi berlangsung.';
   } else {
-    statusPesertaAktif = null;
-    loginSection.classList.remove("hidden");
-    pendaftaranSection.classList.add("hidden");
+    slotBadge.textContent = 'Belum Terjadwal';
+    slotDetail.textContent = 'Silakan pilih jadwal wawancara pada menu Daftar / Jadwal.';
+  }
+
+  bindMeetingLink('link-gmeet-btn', 'link-gmeet-label', slotObj?.gmeetUrl, 'Buka Ruang Google Meet');
+  bindMeetingLink('link-zoom-btn', 'link-zoom-label', slotObj?.zoomUrl, 'Buka Ruang Zoom');
+
+  const deptListEl = document.getElementById('summary-departments-list');
+  const chosenDepts = (profile.departments || []).map((id) => APP_CONFIG.DEPARTMENTS.find((d) => d.id === id)).filter(Boolean);
+  deptListEl.innerHTML = chosenDepts.length
+    ? chosenDepts.map((d, i) => `
+        <div class="summary-pill-item">
+          <span>Pilihan ${i + 1}: <strong>${d.name}</strong></span>
+          <button type="button" class="btn-proker" onclick="openProkerModal('${d.id}')">Lihat Proker</button>
+        </div>
+      `).join('')
+    : '<p class="card-subtext">Belum memilih departemen.</p>';
+
+  const files = profile.files || {};
+  const filesEl = document.getElementById('summary-files-list');
+  const items = [
+    { label: 'Motivation Letter', info: files.ml },
+    { label: 'CV', info: files.cv },
+    { label: 'Pas Foto 3x4', info: files.photo }
+  ];
+  filesEl.innerHTML = items.map((it) => `
+    <div class="summary-pill-item">
+      <span>${it.label}</span>
+      <strong>${it.info ? (it.info.url ? `<a href="${it.info.url}" target="_blank" rel="noopener noreferrer" class="doc-link">Lihat File</a>` : it.info.name) : 'Belum diunggah'}</strong>
+    </div>
+  `).join('');
+}
+
+function bindMeetingLink(anchorId, labelId, url, activeText) {
+  const anchor = document.getElementById(anchorId);
+  const label = document.getElementById(labelId);
+  if (!anchor || !label) return;
+
+  const cleanUrl = String(url || '').trim();
+  if (cleanUrl && /^https?:\/\//i.test(cleanUrl)) {
+    anchor.href = cleanUrl;
+    anchor.classList.remove('disabled-link');
+    label.textContent = activeText;
+  } else {
+    anchor.href = '#';
+    anchor.classList.add('disabled-link');
+    label.textContent = 'Menunggu link dari panitia';
   }
 }
 
-resetPilihanBtn.addEventListener("click", () => {
-  pilihanDepartemen = [];
-  updatePilihanUI();
-  hideAlert(formAlert);
-});
-
-loginForm.addEventListener("submit", (e) => {
+function handleQuickStart(e) {
   e.preventDefault();
-  hideAlert(loginAlert);
+  const nama = document.getElementById('quick-nama').value.trim();
+  const nim = normalizeNim(document.getElementById('quick-nim').value);
+  if (!nama || !nim) return;
 
-  const nama = namaInput.value.trim();
-  const nim = toUpperNim(nimInput.value);
+  saveProfileRecord(nim, { nama, nim });
+  populateRegistrationFormFromSession();
+  navigateTo('register');
+}
 
-  if (!nama || !nim) {
-    showAlert(loginAlert, "Nama dan NIM wajib diisi.");
+// ==================== TAMPILAN 2: DEPARTEMEN (3 KOLOM) & MODAL PROKER GDO ====================
+function renderDepartmentsGrid() {
+  const grid = document.getElementById('departments-grid');
+  if (!grid) return;
+
+  grid.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept) => `
+    <div id="dept-card-${dept.id}" class="dept-card-compact" onclick="toggleDepartment('${dept.id}')">
+      <img
+        src="${dept.image}"
+        alt="${dept.name}"
+        class="dept-thumb"
+        onerror="handleImageFallback(this)"
+      />
+      <div>
+        <div class="dept-card-top">
+          <span class="dept-name">${dept.name}</span>
+          <span id="dept-badge-${dept.id}" class="pick-tag hidden"></span>
+        </div>
+        <p class="dept-tagline">${dept.tagline}</p>
+      </div>
+      <div class="dept-card-footer" onclick="event.stopPropagation()">
+        <button type="button" class="btn-proker" onclick="openProkerModal('${dept.id}')">Lihat Proker</button>
+      </div>
+    </div>
+  `).join('');
+
+  updateSelectionUI();
+}
+
+function toggleDepartment(deptId) {
+  const idx = state.selectedDepts.indexOf(deptId);
+  if (idx !== -1) {
+    state.selectedDepts.splice(idx, 1);
+  } else {
+    if (state.selectedDepts.length >= 2) {
+      state.selectedDepts.shift();
+    }
+    state.selectedDepts.push(deptId);
+  }
+  updateSelectionUI();
+}
+
+function clearDepartmentSelection() {
+  state.selectedDepts = [];
+  updateSelectionUI();
+}
+
+function updateSelectionUI() {
+  const d1 = APP_CONFIG.DEPARTMENTS.find((d) => d.id === state.selectedDepts[0]);
+  const d2 = APP_CONFIG.DEPARTMENTS.find((d) => d.id === state.selectedDepts[1]);
+
+  const l1 = document.getElementById('pick-1-label');
+  const l2 = document.getElementById('pick-2-label');
+  if (l1) l1.textContent = d1 ? d1.name : 'Belum dipilih';
+  if (l2) l2.textContent = d2 ? d2.name : 'Belum dipilih';
+
+  APP_CONFIG.DEPARTMENTS.forEach((dept) => {
+    const card = document.getElementById(`dept-card-${dept.id}`);
+    const badge = document.getElementById(`dept-badge-${dept.id}`);
+    if (!card || !badge) return;
+
+    card.classList.remove('selected-1', 'selected-2');
+    badge.classList.add('hidden');
+    badge.textContent = '';
+
+    if (state.selectedDepts[0] === dept.id) {
+      card.classList.add('selected-1');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Pilihan 1';
+    } else if (state.selectedDepts[1] === dept.id) {
+      card.classList.add('selected-2');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Pilihan 2';
+    }
+  });
+}
+
+function openProkerModal(deptId) {
+  const dept = APP_CONFIG.DEPARTMENTS.find((d) => d.id === deptId);
+  if (!dept) return;
+
+  document.getElementById('proker-modal-title').textContent = `Program Kerja • ${dept.name}`;
+  document.getElementById('proker-modal-desc').textContent = dept.tagline;
+
+  const listEl = document.getElementById('proker-modal-list');
+  listEl.innerHTML = (dept.prokers || [])
+    .map((p) => `
+      <div class="proker-item">
+        <strong>${p.title}</strong>
+        <span>${p.meta}</span>
+      </div>
+    `)
+    .join('');
+
+  document.getElementById('proker-modal').classList.remove('hidden');
+}
+
+function closeProkerModal(event) {
+  if (event && event.target !== event.currentTarget) return;
+  document.getElementById('proker-modal')?.classList.add('hidden');
+}
+
+// ==================== SLOT WAWANCARA & LINK GMEET / ZOOM ====================
+function loadSlotsFromCacheOrDefault() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.SLOTS) || 'null');
+    return Array.isArray(cached) && cached.length ? cached : APP_CONFIG.INTERVIEW_SLOTS;
+  } catch {
+    return APP_CONFIG.INTERVIEW_SLOTS;
+  }
+}
+
+async function syncSlotsFromBackend() {
+  if (!APP_CONFIG.APPS_SCRIPT_URL || APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
     return;
   }
+  try {
+    const res = await fetch(`${APP_CONFIG.APPS_SCRIPT_URL}?action=getSlots`);
+    const json = await res.json();
+    if (json && json.ok && Array.isArray(json.slots) && json.slots.length) {
+      state.slots = json.slots;
+      localStorage.setItem(STORAGE_KEYS.SLOTS, JSON.stringify(state.slots));
+      renderSlotsGrid();
+      hydrateFromSavedSession();
+    }
+  } catch {
+    // Tetap gunakan cache/default jika offline atau belum deploy
+  }
+}
 
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ nama, nim }));
-  syncUI();
-});
+function renderSlotsGrid() {
+  const grid = document.getElementById('slots-grid');
+  if (!grid) return;
 
-logoutBtn.addEventListener("click", () => {
-  sessionStorage.removeItem(SESSION_KEY);
-  pilihanDepartemen = [];
-  statusPesertaAktif = null;
-  daftarForm.reset();
-  syncUI();
-});
+  grid.innerHTML = state.slots.map((slot) => {
+    const isSelected = state.selectedSlotId === slot.id;
+    const isFull = Number(slot.quotaLeft) <= 0 && !isSelected;
+    return `
+      <button
+        type="button"
+        class="slot-btn ${isSelected ? 'active' : ''}"
+        ${isFull ? 'disabled' : ''}
+        onclick="selectInterviewSlot('${slot.id}')"
+      >
+        <span class="slot-time">${slot.label}</span>
+        <span class="slot-quota">${isFull ? 'Kuota penuh' : `Sisa kuota: ${slot.quotaLeft}`}</span>
+      </button>
+    `;
+  }).join('');
 
+  updateMeetingPanelForSelectedSlot();
+}
+
+function selectInterviewSlot(slotId) {
+  state.selectedSlotId = slotId;
+  renderSlotsGrid();
+}
+
+function updateMeetingPanelForSelectedSlot() {
+  const slot = state.slots.find((s) => s.id === state.selectedSlotId);
+  const gmeetEl = document.getElementById('form-gmeet-link');
+  const zoomEl = document.getElementById('form-zoom-link');
+  if (!gmeetEl || !zoomEl) return;
+
+  const setLink = (el, url, textActive) => {
+    const clean = String(url || '').trim();
+    if (clean && /^https?:\/\//i.test(clean)) {
+      el.href = clean;
+      el.textContent = textActive;
+      el.classList.remove('disabled-link');
+    } else {
+      el.href = '#';
+      el.textContent = 'Belum diisi panitia';
+      el.classList.add('disabled-link');
+    }
+  };
+
+  setLink(gmeetEl, slot?.gmeetUrl, 'Buka Link Google Meet');
+  setLink(zoomEl, slot?.zoomUrl, 'Buka Link Zoom');
+}
+
+// ==================== UPLOAD FILE & SUBMIT PENDAFTARAN ====================
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
 }
 
-function validateFile(file, label, allowedTypes, extLabel) {
-  if (!file) return `${label} belum dipilih.`;
-  const maxBytes = CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
-  if (!allowedTypes.includes(file.type)) {
-    return `${label} harus berformat ${extLabel}.`;
+function previewPhotoFile(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  const statusEl = document.getElementById('status-photo');
+  if (!file) {
+    statusEl.textContent = 'Belum ada file dipilih';
+    return;
   }
-  if (file.size > maxBytes) {
-    return `Ukuran ${label} melebihi ${CONFIG.MAX_FILE_SIZE_MB} MB.`;
-  }
-  return null;
+  statusEl.textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    state.uploads.photoPreview = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
 }
 
-async function postToBackend(payload) {
-  const res = await fetch(CONFIG.APPS_SCRIPT_URL, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
-  return res.json();
+function populateRegistrationFormFromSession() {
+  const profile = getActiveProfile();
+  if (!profile) return;
+
+  document.getElementById('reg-nama').value = profile.nama || '';
+  document.getElementById('reg-nim').value = normalizeNim(profile.nim || '');
+  state.selectedDepts = Array.isArray(profile.departments) ? [...profile.departments] : [];
+  state.selectedSlotId = profile.slotId || '';
+  if (profile.photoPreview) {
+    state.uploads.photoPreview = profile.photoPreview;
+  }
+
+  const lockBanner = document.getElementById('lock-status-banner');
+  if (profile.isSubmitted) {
+    lockBanner.textContent = `NIM ${profile.nim} sudah terdaftar. Kamu dapat memperbarui pilihan, jadwal wawancara, atau berkas bila diperlukan.`;
+    lockBanner.classList.remove('hidden');
+  } else {
+    lockBanner.classList.add('hidden');
+  }
+
+  updateSelectionUI();
+  renderSlotsGrid();
 }
 
-daftarForm.addEventListener("submit", async (e) => {
+async function handleSubmitRegistration(e) {
   e.preventDefault();
-  hideAlert(formAlert);
 
-  const peserta = getSession();
-  if (!peserta) {
-    showAlert(formAlert, "Silakan masuk dengan Nama dan NIM terlebih dahulu.");
+  const nama = document.getElementById('reg-nama').value.trim();
+  const nim = normalizeNim(document.getElementById('reg-nim').value);
+
+  if (!nama || !nim) {
+    showToast('Nama lengkap dan NIM wajib diisi.');
+    return;
+  }
+  if (state.selectedDepts.length < 2) {
+    showToast('Silakan pilih 2 departemen terlebih dahulu.');
+    return;
+  }
+  if (!state.selectedSlotId) {
+    showToast('Silakan pilih jadwal wawancara terlebih dahulu.');
     return;
   }
 
-  if (statusPesertaAktif && statusPesertaAktif.sudah_lengkap) {
-    showAlert(formAlert, `NIM ${peserta.nim} sudah terdaftar lengkap dan tidak dapat mengisi ulang.`);
-    return;
-  }
-
-  const dept1 = pilihanDepartemen[0] || "";
-  const dept2 = pilihanDepartemen[1] || "";
-  const mlFile = document.getElementById("motivation-letter").files[0];
-  const cvFile = document.getElementById("cv-file").files[0];
-  const fotoFile = document.getElementById("pas-foto").files[0];
-
-  if (!dept1 || !dept2) {
-    showAlert(formAlert, "Silakan klik 2 kartu departemen terlebih dahulu (Pilihan 1 dan Pilihan 2).");
-    return;
-  }
-
-  const errMl = validateFile(mlFile, "Motivation Letter", ["application/pdf"], "PDF");
-  if (errMl) return showAlert(formAlert, errMl);
-
-  const errCv = validateFile(cvFile, "CV", ["application/pdf"], "PDF");
-  if (errCv) return showAlert(formAlert, errCv);
-
-  const errFoto = validateFile(fotoFile, "Pas Foto 3x4", ["image/jpeg", "image/png"], "JPG atau PNG");
-  if (errFoto) return showAlert(formAlert, errFoto);
-
+  const submitBtn = document.getElementById('submit-reg-btn');
   submitBtn.disabled = true;
-  submitBtn.textContent = "Mengirim data...";
+  submitBtn.textContent = 'Menyimpan data & mengunggah berkas...';
 
   try {
-    const payload = {
-      action: "daftar",
-      nama_lengkap: peserta.nama,
-      nim: peserta.nim,
-      departemen_pilihan_1: dept1,
-      departemen_pilihan_2: dept2,
-      motivation_letter: {
-        name: `${peserta.nim}_motivation_letter.pdf`,
-        base64: await fileToBase64(mlFile)
-      },
-      cv: {
-        name: `${peserta.nim}_cv.pdf`,
-        base64: await fileToBase64(cvFile)
-      },
-      pas_foto_3x4: {
-        name: `${peserta.nim}_pas_foto_3x4.${fotoFile.type === "image/png" ? "png" : "jpg"}`,
-        base64: await fileToBase64(fotoFile)
-      }
+    const mlInput = document.getElementById('file-ml');
+    const cvInput = document.getElementById('file-cv');
+    const photoInput = document.getElementById('file-photo');
+
+    const prevProfile = getActiveProfile() || {};
+    const filesPayload = { ...(prevProfile.files || {}) };
+
+    const prepareFile = async (inputEl, key, targetFolder) => {
+      const f = inputEl?.files?.[0];
+      if (!f) return;
+      const base64 = await fileToBase64(f);
+      filesPayload[key] = {
+        name: f.name,
+        mimeType: f.type || 'application/octet-stream',
+        folder: targetFolder,
+        base64,
+        url: filesPayload[key]?.url || ''
+      };
+      document.getElementById(`status-${key}`).textContent = `${f.name} siap dikirim ke folder ${targetFolder}`;
     };
 
-    const result = await postToBackend(payload);
-    if (result.ok) {
-      showAlert(formAlert, "Pendaftaran berhasil dikirim. Silakan pilih 2 jadwal wawancara Zoom di bawah.");
-      daftarForm.reset();
-      await cekStatusPesertaLogin(peserta.nim);
-    } else {
-      showAlert(formAlert, result.message || "Gagal mengirim pendaftaran.");
+    await prepareFile(mlInput, 'ml', 'Motivation Letter');
+    await prepareFile(cvInput, 'cv', 'CV');
+    await prepareFile(photoInput, 'photo', 'Pas Foto 3x4');
+
+    const slotObj = state.slots.find((s) => s.id === state.selectedSlotId) || null;
+    const payload = {
+      action: 'submitRegistration',
+      nim,
+      nama,
+      departments: state.selectedDepts,
+      slotId: state.selectedSlotId,
+      slotLabel: slotObj ? slotObj.label : '',
+      files: filesPayload
+    };
+
+    let backendResponse = null;
+    if (APP_CONFIG.APPS_SCRIPT_URL && !APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
+      const res = await fetch(APP_CONFIG.APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      backendResponse = await res.json();
+      if (backendResponse && backendResponse.files) {
+        if (backendResponse.files.mlUrl) filesPayload.ml = { ...(filesPayload.ml || {}), url: backendResponse.files.mlUrl, base64: '' };
+        if (backendResponse.files.cvUrl) filesPayload.cv = { ...(filesPayload.cv || {}), url: backendResponse.files.cvUrl, base64: '' };
+        if (backendResponse.files.photoUrl) {
+          filesPayload.photo = { ...(filesPayload.photo || {}), url: backendResponse.files.photoUrl, base64: '' };
+        }
+      }
+      if (Array.isArray(backendResponse?.slots) && backendResponse.slots.length) {
+        state.slots = backendResponse.slots;
+        localStorage.setItem(STORAGE_KEYS.SLOTS, JSON.stringify(state.slots));
+      }
     }
+
+    // Hindari menyimpan string base64 besar di localStorage agar kuota browser tidak penuh
+    const lightweightFiles = {
+      ml: filesPayload.ml ? { name: filesPayload.ml.name, folder: 'Motivation Letter', url: filesPayload.ml.url || '' } : null,
+      cv: filesPayload.cv ? { name: filesPayload.cv.name, folder: 'CV', url: filesPayload.cv.url || '' } : null,
+      photo: filesPayload.photo ? { name: filesPayload.photo.name, folder: 'Pas Foto 3x4', url: filesPayload.photo.url || '' } : null
+    };
+
+    saveProfileRecord(nim, {
+      nim,
+      nama,
+      departments: [...state.selectedDepts],
+      slotId: state.selectedSlotId,
+      slotSnapshot: slotObj,
+      photoPreview: state.uploads.photoPreview || prevProfile.photoPreview || '',
+      files: lightweightFiles,
+      isSubmitted: true
+    });
+
+    showToast('Pendaftaran & jadwal wawancara berhasil disimpan.');
+    navigateTo('home');
   } catch (err) {
-    showAlert(formAlert, "Terjadi kesalahan koneksi ke server.");
+    showToast(`Gagal menyimpan: ${err.message || 'Periksa koneksi / Apps Script'}`);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = "Kirim Pendaftaran";
+    submitBtn.textContent = 'Simpan Pendaftaran & Jadwal';
   }
-});
+}
 
-refreshJadwalBtn.addEventListener("click", muatJadwalWawancara);
-
-bookingBtn.addEventListener("click", async () => {
-  hideAlert(jadwalAlert);
-  const peserta = getSession();
-  if (!peserta) {
-    showAlert(jadwalAlert, "Silakan masuk dengan Nama dan NIM terlebih dahulu.");
-    return;
+// ==================== TAMPILAN 3: CEK KELULUSAN ====================
+function prefillGraduationNim() {
+  const input = document.getElementById('grad-nim-input');
+  const active = getActiveProfile();
+  if (input && active?.nim && !input.value) {
+    input.value = active.nim;
   }
+}
 
-  const dept1 = pilihanDepartemen[0] || "";
-  const dept2 = pilihanDepartemen[1] || "";
-  if (!dept1 || !dept2) {
-    showAlert(jadwalAlert, "Silakan pilih 2 departemen terlebih dahulu sebelum memilih jadwal wawancara.");
-    return;
-  }
-
-  const idJadwal1 = slotSelect1.value;
-  const idJadwal2 = slotSelect2.value;
-  if (!idJadwal1 || !idJadwal2) {
-    showAlert(jadwalAlert, `Silakan pilih jadwal wawancara untuk ${dept1} dan ${dept2}.`);
-    return;
-  }
-
-  bookingBtn.disabled = true;
-  bookingBtn.textContent = "Menyimpan jadwal...";
-
-  try {
-    const result = await postToBackend({
-      action: "booking_jadwal",
-      nim: peserta.nim,
-      nama_lengkap: peserta.nama,
-      departemen_pilihan_1: dept1,
-      departemen_pilihan_2: dept2,
-      id_jadwal_1: idJadwal1,
-      id_jadwal_2: idJadwal2
-    });
-
-    if (result.ok) {
-      const list = result.wawancara || [];
-      const ringkas = list
-        .map((w) => `${w.urutan_pilihan}: ${w.jadwal_teks}${w.link_zoom ? ` (Zoom: ${w.link_zoom})` : ""}`)
-        .join(" | ");
-      showAlert(jadwalAlert, `Jadwal dikonfirmasi — ${ringkas}`);
-      await muatJadwalWawancara();
-      await cekStatusPesertaLogin(peserta.nim);
-    } else {
-      showAlert(jadwalAlert, result.message || "Gagal menyimpan jadwal wawancara.");
-    }
-  } catch (err) {
-    showAlert(jadwalAlert, "Terjadi kesalahan koneksi saat menyimpan jadwal.");
-  } finally {
-    bookingBtn.disabled = false;
-    bookingBtn.textContent = "Konfirmasi 2 Jadwal Wawancara";
-  }
-});
-
-gantiJadwalBtn.addEventListener("click", async () => {
-  hideAlert(gantiJadwalAlert);
-  const peserta = getSession();
-  const p = statusPesertaAktif && statusPesertaAktif.pendaftaran;
-  if (!peserta || !p) {
-    showAlert(gantiJadwalAlert, "Data pendaftaran tidak ditemukan.");
-    return;
-  }
-
-  const idJadwal1 = gantiSlot1.value;
-  const idJadwal2 = gantiSlot2.value;
-  if (!idJadwal1 || !idJadwal2) {
-    showAlert(gantiJadwalAlert, "Pilih jadwal baru untuk Pilihan 1 dan Pilihan 2 terlebih dahulu.");
-    return;
-  }
-
-  gantiJadwalBtn.disabled = true;
-  gantiJadwalBtn.textContent = "Menyimpan perubahan...";
-
-  try {
-    const result = await postToBackend({
-      action: "ganti_jadwal",
-      nim: peserta.nim,
-      nama_lengkap: p.nama_lengkap || peserta.nama,
-      departemen_pilihan_1: p.departemen_pilihan_1,
-      departemen_pilihan_2: p.departemen_pilihan_2,
-      id_jadwal_1: idJadwal1,
-      id_jadwal_2: idJadwal2
-    });
-
-    if (result.ok) {
-      const list = result.wawancara || [];
-      const ringkas = list
-        .map((w) => `${w.urutan_pilihan}: ${w.jadwal_teks}${w.link_zoom ? ` (Zoom: ${w.link_zoom})` : ""}`)
-        .join(" | ");
-      showAlert(gantiJadwalAlert, `Jadwal berhasil diperbarui — ${ringkas}`);
-      await muatJadwalWawancara();
-      await cekStatusPesertaLogin(peserta.nim);
-    } else {
-      showAlert(gantiJadwalAlert, result.message || "Gagal mengganti jadwal wawancara.");
-    }
-  } catch (err) {
-    showAlert(gantiJadwalAlert, "Terjadi kesalahan koneksi saat mengganti jadwal.");
-  } finally {
-    gantiJadwalBtn.disabled = false;
-    gantiJadwalBtn.textContent = "Simpan Perubahan Jadwal";
-  }
-});
-
-cekStatusForm.addEventListener("submit", async (e) => {
+async function handleCheckGraduation(e) {
   e.preventDefault();
-  hideAlert(cekStatusAlert);
-  cekStatusHasil.classList.add("hidden");
-  cekStatusHasil.innerHTML = "";
+  const nim = normalizeNim(document.getElementById('grad-nim-input').value);
+  if (!nim) return;
 
-  const nim = toUpperNim(cekNimInput.value);
-  cekNimInput.value = nim;
-  if (!nim) {
-    showAlert(cekStatusAlert, "Masukkan NIM terlebih dahulu.");
+  const resultCard = document.getElementById('graduation-result-card');
+  const emptyNotice = document.getElementById('grad-empty-notice');
+  emptyNotice.classList.add('hidden');
+
+  let record = null;
+
+  if (APP_CONFIG.APPS_SCRIPT_URL && !APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
+    try {
+      const res = await fetch(`${APP_CONFIG.APPS_SCRIPT_URL}?action=checkGraduation&nim=${encodeURIComponent(nim)}`);
+      const json = await res.json();
+      if (json && json.ok && json.found && json.data) {
+        record = json.data;
+      }
+    } catch {
+      // Fallback ke data lokal bila offline
+    }
+  }
+
+  // Fallback lokal untuk keperluan uji coba tampilan sebelum Sheet kelulusan terisi
+  if (!record) {
+    const localProfile = getAllProfiles()[nim];
+    if (localProfile) {
+      record = {
+        nim: localProfile.nim,
+        nama: localProfile.nama,
+        status: 'MENUNGGU KONFIRMASI',
+        departemen: (APP_CONFIG.DEPARTMENTS.find((d) => d.id === (localProfile.departments || [])[0]) || {}).name || '-',
+        deptId: (localProfile.departments || [])[0] || '',
+        photoUrl: localProfile.photoPreview || '',
+        ucapanTeks: '',
+        ucapanPdfUrl: '',
+        ucapanGdocsUrl: '',
+        suratPdfUrl: ''
+      };
+    }
+  }
+
+  if (!record) {
+    resultCard.classList.add('hidden');
+    emptyNotice.textContent = `Data kelulusan untuk NIM ${nim} belum ditemukan pada rekap panitia.`;
+    emptyNotice.classList.remove('hidden');
     return;
   }
 
-  cekStatusBtn.disabled = true;
-  cekStatusBtn.textContent = "Mengecek...";
+  renderGraduationResult(record);
+}
 
-  try {
-    const url = `${CONFIG.APPS_SCRIPT_URL}?action=cek_status&nim=${encodeURIComponent(nim)}&t=${Date.now()}`;
-    const res = await fetch(url);
-    const data = await res.json();
+function renderGraduationResult(rec) {
+  const statusUpper = String(rec.status || '').toUpperCase();
+  const isPassed = statusUpper === 'LULUS' || statusUpper === 'DITERIMA';
 
-    if (!data.ok) {
-      showAlert(cekStatusAlert, data.message || "Status tidak ditemukan.");
-      return;
-    }
+  const card = document.getElementById('graduation-result-card');
+  const header = document.getElementById('grad-header');
+  const pill = document.getElementById('grad-status-pill');
+  const headline = document.getElementById('grad-headline');
+  const subheadline = document.getElementById('grad-subheadline');
 
-    const p = data.pendaftaran;
-    const wList = Array.isArray(data.wawancara) ? data.wawancara : [];
+  // Header biru jika lulus, merah jika tidak lulus
+  header.classList.remove('grad-header-pass', 'grad-header-fail');
+  header.classList.add(isPassed ? 'grad-header-pass' : 'grad-header-fail');
 
-    let html = "";
-    if (p) {
-      html += `
-        <div><strong>Nama:</strong> ${p.nama_lengkap} (${p.nim})</div>
-        <div><strong>Pilihan Departemen:</strong> Pilihan 1: ${p.departemen_pilihan_1} | Pilihan 2: ${p.departemen_pilihan_2}</div>
-        <div><strong>Status Berkas:</strong> ${p.status_berkas}</div>
-        <div><strong>Status Kelulusan:</strong> <strong>${p.status_kelulusan}</strong></div>
-      `;
-    }
+  pill.textContent = isPassed ? 'DINYATAKAN LULUS' : (statusUpper || 'BELUM LULUS');
+  headline.textContent = isPassed
+    ? 'Selamat! Kamu Diterima Sebagai PH HMJ KBMK Unsoed 2027'
+    : 'Terima Kasih Atas Semangat & Perjuanganmu di Open Recruitment';
+  subheadline.textContent = `Kabinet Resonansi Juang 2027/2028 • ${rec.departemen || '-'}`;
 
-    if (wList.length > 0) {
-      wList.forEach((w) => {
-        const zoomLink = w.link_zoom
-          ? `<a href="${w.link_zoom}" target="_blank" rel="noopener noreferrer">${w.link_zoom}</a>`
-          : "Menunggu panitia";
-        html += `
-          <div><strong>Jadwal Wawancara (${w.urutan_pilihan || w.departemen}):</strong> ${w.jadwal_teks} — Zoom: ${zoomLink}</div>
-        `;
-      });
-    } else {
-      html += `<div><strong>Jadwal Wawancara:</strong> Belum memilih jadwal</div>`;
-    }
+  document.getElementById('grad-name').textContent = rec.nama || '-';
+  document.getElementById('grad-nim').textContent = `NIM: ${normalizeNim(rec.nim)}`;
+  document.getElementById('grad-dept').textContent = isPassed ? (rec.departemen || '-') : 'Tidak Diterima pada Periode Ini';
+  document.getElementById('grad-greeting-text').textContent = isPassed
+    ? `Selamat atas amanah barumu bersama ${rec.departemen || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
+    : 'Setiap langkah dan proses yang telah kamu jalani adalah bagian dari perjalanan bertumbuh. Tetap berkarya untuk KBMK Unsoed!';
 
-    cekStatusHasil.innerHTML = html;
-    cekStatusHasil.classList.remove("hidden");
-  } catch (err) {
-    showAlert(cekStatusAlert, "Gagal mengecek status ke server.");
-  } finally {
-    cekStatusBtn.disabled = false;
-    cekStatusBtn.textContent = "Cek Status";
+  // Pas foto dari berkas Pas Foto 3x4: terang jika lulus, agak buram jika tidak lulus
+  const photoEl = document.getElementById('grad-photo');
+  const localProfile = getAllProfiles()[normalizeNim(rec.nim)];
+  photoEl.src = rec.photoUrl || localProfile?.photoPreview || 'assets/img/dept-psdm.jpg';
+  photoEl.classList.toggle('is-blurred', !isPassed);
+
+  // Ucapan Kepala Departemen (teks dari SPS / PDF / Google Docs)
+  const deptKey = String(rec.deptId || rec.departemen || '').toUpperCase();
+  const matchedDept = APP_CONFIG.DEPARTMENTS.find(
+    (d) => d.id.toUpperCase() === deptKey || d.name.toUpperCase() === deptKey
+  );
+  const fallbackSpeech = matchedDept ? APP_CONFIG.KADEP_SPEECHES[matchedDept.id] : null;
+
+  document.getElementById('kadep-title').textContent = `Ucapan Kepala Departemen ${matchedDept ? matchedDept.name : (rec.departemen || '')}`;
+
+  const speechText = rec.ucapanTeks || (isPassed && fallbackSpeech ? fallbackSpeech.text : '');
+  const textEl = document.getElementById('kadep-text-content');
+  textEl.textContent = speechText || (isPassed ? 'Ucapan kepala departemen akan segera ditampilkan.' : 'Pesan semangat dari panitia & jajaran Kabinet Resonansi Juang.');
+
+  const actionsEl = document.getElementById('kadep-doc-actions');
+  const pdfUrl = rec.ucapanPdfUrl || (fallbackSpeech ? fallbackSpeech.pdfUrl : '');
+  const gdocsUrl = rec.ucapanGdocsUrl || (fallbackSpeech ? fallbackSpeech.gdocsUrl : '');
+
+  const docButtons = [];
+  if (pdfUrl) {
+    docButtons.push(`<a href="${pdfUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Buka Ucapan (PDF)</a>`);
   }
-});
+  if (gdocsUrl) {
+    docButtons.push(`<a href="${gdocsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Buka Ucapan (Google Docs)</a>`);
+  }
+  actionsEl.innerHTML = docButtons.join('');
 
-syncUI();
+  // Link Surat Penerimaan PH HMJ KBMK Unsoed 2027 (PDF di Google Drive)
+  const letterBtn = document.getElementById('grad-letter-link');
+  const letterUrl = String(rec.suratPdfUrl || '').trim();
+  if (isPassed && letterUrl && /^https?:\/\//i.test(letterUrl)) {
+    letterBtn.href = letterUrl;
+    letterBtn.classList.remove('disabled-link');
+    letterBtn.textContent = 'Unduh / Buka Surat Penerimaan (PDF)';
+  } else {
+    letterBtn.href = '#';
+    letterBtn.classList.add('disabled-link');
+    letterBtn.textContent = isPassed ? 'Surat PDF Belum Tersedia di Drive' : 'Surat Penerimaan Khusus Peserta Lulus';
+  }
+
+  card.classList.remove('hidden');
+}

@@ -3,158 +3,384 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Recruitment HMJ</title>
+  <title>Open Recruitment • Kabinet Resonansi Juang 2027/2028 | HMJ KBMK Unsoed</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/style.css" />
 </head>
 <body>
-  <main class="container">
-    <header class="card">
-      <h1>Open Recruitment Himpunan Mahasiswa</h1>
-      <p class="subtitle">Masuk dengan Nama dan NIM (huruf kapital, contoh: G1A025110), pilih 2 departemen, unggah berkas, atur jadwal wawancara Zoom, dan cek status kelulusan.</p>
+  <div id="app" class="app-shell">
+    <!-- Top Header ala Telkomsel -->
+    <header id="main-header" class="tsel-header">
+      <div class="header-inner">
+        <div class="brand-cluster" onclick="navigateTo('home')">
+          <div id="brand-badge" class="brand-badge">RJ</div>
+          <div class="brand-meta">
+            <span class="brand-eyebrow">HMJ KBMK UNSOED</span>
+            <strong class="brand-title">Resonansi Juang 27/28</strong>
+          </div>
+        </div>
+
+        <nav class="top-nav" aria-label="Navigasi Utama">
+          <button type="button" class="nav-pill active" data-view="home" onclick="navigateTo('home')">Beranda</button>
+          <button type="button" class="nav-pill" data-view="register" onclick="navigateTo('register')">Daftar / Jadwal</button>
+          <button type="button" class="nav-pill" data-view="announcement" onclick="navigateTo('announcement')">Cek Kelulusan</button>
+        </nav>
+      </div>
     </header>
 
-    <!-- Bagian 1: Login Nama & NIM -->
-    <section id="login-section" class="card">
-      <h2>1. Masuk Peserta</h2>
-      <form id="login-form">
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="nama-input">Nama Lengkap</label>
-            <input type="text" id="nama-input" placeholder="Contoh: Raka Pratama" required />
+    <!-- Main Content Container -->
+    <main class="main-container">
+      <!-- ==================== TAMPILAN 1: BERANDA & PROFIL ==================== -->
+      <section id="view-home" class="view-section active">
+        <!-- Hero Carousel Foto 10 Departemen + Gradasi Dinamis -->
+        <div id="hero-stage" class="hero-stage">
+          <div id="hero-slides" class="hero-slides"></div>
+          <div id="hero-gradient" class="hero-gradient-overlay"></div>
+
+          <div class="hero-content">
+            <span class="hero-tag">OPEN RECRUITMENT • KABINET RESONANSI JUANG 2027/2028</span>
+            <h1 id="hero-welcome" class="hero-title">Selamat Datang di Kabinet Resonansi Juang 2027/2028</h1>
+            <p id="hero-quote" class="hero-quote">"Suara yang beresonansi lahir dari keberanian melangkah dan berjuang bersama."</p>
+            <div id="hero-dept-caption" class="hero-dept-pill">Departemen PSDM</div>
           </div>
-          <div class="form-group">
-            <label for="nim-input">NIM (Huruf Kapital, Contoh: G1A025110)</label>
-            <input type="text" id="nim-input" placeholder="Contoh: G1A025110" style="text-transform: uppercase;" required />
+
+          <div class="hero-controls">
+            <button type="button" class="hero-arrow" aria-label="Slide sebelumnya" onclick="prevSlide()">‹</button>
+            <div id="hero-dots" class="hero-dots"></div>
+            <button type="button" class="hero-arrow" aria-label="Slide berikutnya" onclick="nextSlide()">›</button>
           </div>
         </div>
-        <button type="submit" class="btn">Lanjutkan</button>
-      </form>
-      <div id="login-alert" class="alert hidden"></div>
-    </section>
 
-    <!-- Bagian 2: Klik Foto untuk Pilih 2 Departemen, Upload 3 Berkas & 2 Jadwal Wawancara -->
-    <section id="pendaftaran-section" class="card hidden">
-      <div class="status-bar">
-        <div>
-          Peserta: <strong id="sesi-nama"></strong> (<span id="sesi-nim"></span>)
-        </div>
-        <button type="button" id="logout-btn" class="btn btn-secondary">Ganti Akun</button>
-      </div>
-
-      <div id="sudah-lengkap-banner" class="alert hidden"></div>
-
-      <div id="area-pendaftaran-utama">
-        <h2>2. Klik Foto untuk Memilih 2 Departemen</h2>
-        <p class="muted">Klik pertama menjadi <strong>Pilihan 1</strong>, klik kedua menjadi <strong>Pilihan 2</strong>. Klik lagi kartu yang sudah dipilih untuk membatalkan.</p>
-        <div id="dept-list" class="dept-grid"></div>
-
-        <div class="selection-summary">
-          <div>Pilihan 1: <strong id="ringkasan-pilihan-1">Belum dipilih</strong></div>
-          <div>|</div>
-          <div>Pilihan 2: <strong id="ringkasan-pilihan-2">Belum dipilih</strong></div>
-          <button type="button" id="reset-pilihan-btn" class="btn btn-secondary" style="margin-left:auto; padding: 6px 12px; font-size: 0.85rem;">Reset Pilihan</button>
+        <!-- Kartu Akses Cepat Kelulusan (Gaya Telkomsel Quick Action) -->
+        <div class="tsel-card quick-announce-banner">
+          <div>
+            <span class="mini-label">PENGUMUMAN RESMI</span>
+            <h2 class="card-heading">Cek Kelulusan Anggota PH HMJ KBMK Unsoed 2027</h2>
+            <p class="card-subtext">Masukkan NIM untuk melihat status kelulusan, pas foto, ucapan kepala departemen, dan surat penerimaan PDF.</p>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="navigateTo('announcement')">
+            Cek Kelulusan Sekarang
+          </button>
         </div>
 
-        <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--border);" />
+        <!-- Blok A: Jika BELUM mendaftar / setelah klik Ganti Akun -->
+        <div id="guest-entry-card" class="tsel-card entry-card">
+          <div class="entry-grid">
+            <div>
+              <span class="mini-label">MASUK PESERTA</span>
+              <h2 class="card-heading">Mulai Pendaftaran Open Recruitment</h2>
+              <p class="card-subtext">
+                Isi Nama Lengkap dan NIM terlebih dahulu untuk memilih 2 departemen, melihat proker GDO, mengatur jadwal wawancara, dan mengunggah berkas.
+              </p>
+            </div>
+            <form id="quick-start-form" class="entry-form" onsubmit="handleQuickStart(event)">
+              <div class="field-group">
+                <label for="quick-nama">Nama Lengkap</label>
+                <input id="quick-nama" type="text" placeholder="Contoh: Avisa Zandra Citagami" required />
+              </div>
+              <div class="field-group">
+                <label for="quick-nim">NIM (Otomatis Huruf Kapital)</label>
+                <input
+                  id="quick-nim"
+                  type="text"
+                  placeholder="Contoh: G1A025110"
+                  maxlength="20"
+                  required
+                  oninput="this.value = normalizeNim(this.value)"
+                />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Lanjut ke Pemilihan Departemen & Jadwal</button>
+            </form>
+          </div>
+        </div>
 
-        <h2>3. Upload Berkas</h2>
-        <form id="daftar-form">
-          <div class="form-group">
-            <label for="motivation-letter">Motivation Letter (PDF, maks. 3 MB)</label>
-            <input type="file" id="motivation-letter" accept=".pdf,application/pdf" required />
+        <!-- Blok B: Jika SUDAH mendaftar (Profil Persisten Tanpa Login Ulang) -->
+        <div id="registered-dashboard" class="registered-stack hidden">
+          <!-- Kartu Profil -->
+          <div class="tsel-card profile-card">
+            <div class="profile-main">
+              <img id="profile-avatar" src="assets/img/dept-psdm.jpg" alt="Foto Profil Peserta" class="profile-avatar" onerror="handleImageFallback(this)" />
+              <div class="profile-identity">
+                <span class="status-badge status-active">TERDAFTAR • SESI AKTIF</span>
+                <h2 id="profile-name" class="profile-name">-</h2>
+                <p id="profile-nim" class="profile-nim">-</p>
+                <p class="profile-note">Data profil tersimpan otomatis di perangkat ini. Kamu tidak perlu masuk ulang saat membuka web kembali.</p>
+              </div>
+            </div>
+            <div class="profile-actions">
+              <button type="button" class="btn btn-secondary" onclick="navigateTo('register')">Edit Jadwal / Berkas</button>
+              <button type="button" class="btn btn-ghost-danger" onclick="switchAccount()">Ganti Akun</button>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label for="cv-file">CV / Curriculum Vitae (PDF, maks. 3 MB)</label>
-            <input type="file" id="cv-file" accept=".pdf,application/pdf" required />
+          <!-- Ringkasan Jadwal Wawancara + Opsi Link GMeet / Zoom -->
+          <div class="tsel-card interview-summary-card">
+            <div class="card-top-row">
+              <div>
+                <span class="mini-label">JADWAL WAWANCARA</span>
+                <h3 class="card-heading">Sesi Wawancara & Tautan Ruang Rapat</h3>
+              </div>
+              <span id="summary-slot-badge" class="chip-soft">-</span>
+            </div>
+
+            <p id="summary-slot-detail" class="card-subtext">Belum memilih slot wawancara.</p>
+
+            <div id="meeting-links-box" class="meeting-links-grid">
+              <a id="link-gmeet-btn" href="#" target="_blank" rel="noopener noreferrer" class="meeting-link-card gmeet disabled-link">
+                <span class="meeting-platform">Google Meet</span>
+                <strong id="link-gmeet-label">Menunggu link dari panitia</strong>
+                <small>Klik untuk bergabung saat jadwal tiba</small>
+              </a>
+              <a id="link-zoom-btn" href="#" target="_blank" rel="noopener noreferrer" class="meeting-link-card zoom disabled-link">
+                <span class="meeting-platform">Zoom Meeting</span>
+                <strong id="link-zoom-label">Menunggu link dari panitia</strong>
+                <small>Klik untuk bergabung saat jadwal tiba</small>
+              </a>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label for="pas-foto">Pas Foto 3x4 (JPG/PNG, maks. 3 MB)</label>
-            <input type="file" id="pas-foto" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
+          <!-- Pilihan Departemen & Informasi Berkas -->
+          <div class="two-col-summary">
+            <div class="tsel-card">
+              <span class="mini-label">DEPARTEMEN PILIHAN</span>
+              <h3 class="card-heading">2 Departemen Dipilih</h3>
+              <div id="summary-departments-list" class="dept-summary-list"></div>
+            </div>
+
+            <div class="tsel-card">
+              <span class="mini-label">ADMINISTRASI</span>
+              <h3 class="card-heading">Informasi Berkas</h3>
+              <div id="summary-files-list" class="files-summary-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAMPILAN 2: PENDAFTARAN, DEPARTEMEN & JADWAL ==================== -->
+      <section id="view-register" class="view-section">
+        <div class="section-banner">
+          <span class="mini-label">FORMULIR PENDAFTARAN</span>
+          <h2>Pendaftaran, Pilihan Departemen, Jadwal & Berkas</h2>
+          <p>Lengkapi Nama dan NIM, pilih 2 departemen (maksimal 3 kartu per baris), intip proker GDO, tentukan jadwal wawancara, lalu unggah berkas.</p>
+        </div>
+
+        <form id="registration-form" onsubmit="handleSubmitRegistration(event)" class="reg-stack">
+          <!-- Langkah 1: Identitas Peserta -->
+          <div class="tsel-card">
+            <div class="step-header">
+              <span class="step-num">1</span>
+              <div>
+                <h3>Identitas Peserta</h3>
+                <p>NIM akan otomatis diubah ke huruf kapital dan dikunci setelah pendaftaran lengkap tersimpan.</p>
+              </div>
+            </div>
+
+            <div class="two-col-form">
+              <div class="field-group">
+                <label for="reg-nama">Nama Lengkap</label>
+                <input id="reg-nama" type="text" placeholder="Masukkan nama lengkap sesuai KTM" required />
+              </div>
+              <div class="field-group">
+                <label for="reg-nim">NIM</label>
+                <input
+                  id="reg-nim"
+                  type="text"
+                  placeholder="Contoh: G1A025110"
+                  maxlength="20"
+                  required
+                  oninput="this.value = normalizeNim(this.value)"
+                />
+              </div>
+            </div>
+            <div id="lock-status-banner" class="alert-info hidden"></div>
           </div>
 
-          <button type="submit" id="submit-btn" class="btn">Kirim Pendaftaran</button>
+          <!-- Langkah 2: Pilihan 2 Departemen (Grid 3 Kolom per Baris + Tombol Lihat Proker) -->
+          <div class="tsel-card">
+            <div class="step-header">
+              <span class="step-num">2</span>
+              <div>
+                <h3>Pemilihan Departemen (Pilih 2 Departemen)</h3>
+                <p>Klik kartu untuk memilih Pilihan 1 dan Pilihan 2. Klik <strong>Lihat Proker</strong> pada departemen mana pun untuk melihat program kerja dari GDO Resonansi Juang.</p>
+              </div>
+            </div>
+
+            <div class="selection-bar">
+              <div>Pilihan 1: <strong id="pick-1-label" class="pick-highlight">Belum dipilih</strong></div>
+              <div>Pilihan 2: <strong id="pick-2-label" class="pick-highlight">Belum dipilih</strong></div>
+              <button type="button" class="btn-link-inline" onclick="clearDepartmentSelection()">Reset Pilihan</button>
+            </div>
+
+            <!-- Grid 1 baris berisi 3 departemen di desktop -->
+            <div id="departments-grid" class="departments-grid-3"></div>
+          </div>
+
+          <!-- Langkah 3: Jadwal Wawancara & Link GMeet / Zoom -->
+          <div class="tsel-card">
+            <div class="step-header">
+              <span class="step-num">3</span>
+              <div>
+                <h3>Jadwal Wawancara & Ruang Rapat (GMeet / Zoom)</h3>
+                <p>Pilih slot wawancara yang tersedia. Tautan Google Meet / Zoom yang disiapkan panitia akan langsung tampil di bawah.</p>
+              </div>
+            </div>
+
+            <div id="slots-grid" class="slots-grid"></div>
+
+            <div id="selected-slot-meeting-panel" class="meeting-panel">
+              <div class="meeting-panel-head">
+                <strong>Tautan Wawancara Terkait Jadwal</strong>
+                <span class="mini-tag">Diisi Panitia</span>
+              </div>
+              <div class="meeting-links-compact">
+                <div class="meeting-item">
+                  <span>Google Meet:</span>
+                  <a id="form-gmeet-link" href="#" target="_blank" rel="noopener noreferrer" class="doc-link disabled-link">Belum tersedia</a>
+                </div>
+                <div class="meeting-item">
+                  <span>Zoom:</span>
+                  <a id="form-zoom-link" href="#" target="_blank" rel="noopener noreferrer" class="doc-link disabled-link">Belum tersedia</a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Langkah 4: Upload Berkas ke Google Drive -->
+          <div class="tsel-card">
+            <div class="step-header">
+              <span class="step-num">4</span>
+              <div>
+                <h3>Upload Berkas Pendaftaran</h3>
+                <p>Berkas akan diarahkan otomatis ke subfolder Google Drive sesuai jenis dokumen (<code>Motivation Letter</code>, <code>CV</code>, dan <code>Pas Foto 3x4</code>).</p>
+              </div>
+            </div>
+
+            <div class="three-col-form">
+              <div class="upload-box">
+                <label for="file-ml">Motivation Letter (PDF)</label>
+                <input id="file-ml" type="file" accept=".pdf,application/pdf" />
+                <small id="status-ml" class="file-meta">Belum ada file dipilih</small>
+              </div>
+
+              <div class="upload-box">
+                <label for="file-cv">CV (PDF)</label>
+                <input id="file-cv" type="file" accept=".pdf,application/pdf" />
+                <small id="status-cv" class="file-meta">Belum ada file dipilih</small>
+              </div>
+
+              <div class="upload-box">
+                <label for="file-photo">Pas Foto 3x4 (JPG/PNG)</label>
+                <input id="file-photo" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewPhotoFile(this)" />
+                <small id="status-photo" class="file-meta">Belum ada file dipilih</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="submit-bar">
+            <button id="submit-reg-btn" type="submit" class="btn btn-primary btn-lg">Simpan Pendaftaran & Jadwal</button>
+          </div>
         </form>
-        <div id="form-alert" class="alert hidden"></div>
+      </section>
 
-        <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--border);" />
+      <!-- ==================== TAMPILAN 3: PENGUMUMAN KELULUSAN ==================== -->
+      <section id="view-announcement" class="view-section">
+        <div class="tsel-card announce-search-card">
+          <span class="mini-label">PORTAL KELULUSAN</span>
+          <h2>Kelulusan Anggota PH HMJ KBMK Unsoed • Kabinet Resonansi Juang</h2>
+          <p class="card-subtext">Masukkan NIM untuk memeriksa hasil seleksi berdasarkan data yang telah dikonfirmasi panitia.</p>
 
-        <!-- Bagian 3: Jadwal Wawancara Zoom (2 Departemen Terpilih) -->
-        <div id="wawancara-box">
-          <h2>4. Pilih 2 Jadwal Wawancara (Zoom)</h2>
-          <p class="muted">Opsi jadwal hanya muncul untuk <strong>2 departemen yang sudah kamu pilih</strong>.</p>
+          <form id="check-graduation-form" class="search-row" onsubmit="handleCheckGraduation(event)">
+            <input
+              id="grad-nim-input"
+              type="text"
+              placeholder="Ketik NIM kamu (contoh: G1A025110)"
+              maxlength="20"
+              required
+              oninput="this.value = normalizeNim(this.value)"
+            />
+            <button type="submit" class="btn btn-primary">Cek Hasil Kelulusan</button>
+          </form>
+        </div>
 
-          <div class="form-grid" style="margin-top: 12px;">
-            <div class="form-group">
-              <label for="slot-select-1">Jadwal Wawancara — <span id="label-dept-wawancara-1">Pilihan 1</span></label>
-              <select id="slot-select-1">
-                <option value="">-- Pilih 2 departemen terlebih dahulu --</option>
-              </select>
+        <!-- Hasil Kelulusan Dinamis (Header Biru jika Lulus, Merah jika Tidak Lulus) -->
+        <div id="graduation-result-card" class="grad-card hidden">
+          <div id="grad-header" class="grad-header grad-header-pass">
+            <span id="grad-status-pill" class="grad-pill">DINYATAKAN LULUS</span>
+            <h2 id="grad-headline">Selamat! Kamu Diterima Sebagai PH HMJ KBMK Unsoed 2027</h2>
+            <p id="grad-subheadline">Kabinet Resonansi Juang • Departemen PSDM</p>
+          </div>
+
+          <div class="grad-body">
+            <div class="grad-profile-row">
+              <div class="grad-photo-frame">
+                <img
+                  id="grad-photo"
+                  src="assets/img/dept-psdm.jpg"
+                  alt="Pas Foto Peserta"
+                  class="grad-photo"
+                  onerror="handleImageFallback(this)"
+                />
+              </div>
+              <div class="grad-identity">
+                <span class="mini-label">DATA PESERTA</span>
+                <h3 id="grad-name">-</h3>
+                <p id="grad-nim" class="profile-nim">-</p>
+                <div class="grad-dept-box">
+                  <span>Departemen Diterima:</span>
+                  <strong id="grad-dept">-</strong>
+                </div>
+                <p id="grad-greeting-text" class="grad-greeting-text"></p>
+              </div>
             </div>
 
-            <div class="form-group">
-              <label for="slot-select-2">Jadwal Wawancara — <span id="label-dept-wawancara-2">Pilihan 2</span></label>
-              <select id="slot-select-2">
-                <option value="">-- Pilih 2 departemen terlebih dahulu --</option>
-              </select>
+            <!-- Ucapan Kepala Departemen (Mendukung Teks SPS / PDF / Google Docs) -->
+            <div class="kadep-speech-box">
+              <div class="kadep-head">
+                <span class="mini-label">PESAN & UCAPAN</span>
+                <h4 id="kadep-title">Ucapan Kepala Departemen</h4>
+              </div>
+              <div id="kadep-text-content" class="kadep-text"></div>
+              <div id="kadep-doc-actions" class="doc-actions-row"></div>
+            </div>
+
+            <!-- Tautan Surat Penerimaan PDF di Google Drive -->
+            <div class="acceptance-letter-box">
+              <div>
+                <span class="mini-label">DOKUMEN RESMI</span>
+                <h4>Surat Penerimaan PH HMJ KBMK Unsoed 2027 (PDF)</h4>
+                <p class="card-subtext">Disiapkan panitia di Google Drive khusus untuk masing-masing anggota.</p>
+              </div>
+              <a id="grad-letter-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary disabled-link">
+                Buka Surat Penerimaan (PDF)
+              </a>
             </div>
           </div>
-
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="button" id="booking-btn" class="btn">Konfirmasi 2 Jadwal Wawancara</button>
-            <button type="button" id="refresh-jadwal-btn" class="btn btn-secondary">Muat Ulang Jadwal</button>
-          </div>
-          <div id="jadwal-alert" class="alert hidden"></div>
         </div>
+
+        <div id="grad-empty-notice" class="tsel-card empty-state hidden"></div>
+      </section>
+    </main>
+
+    <!-- Modal Proker Departemen (Sumber: GDO Kabinet Resonansi Juang) -->
+    <div id="proker-modal" class="modal-backdrop hidden" onclick="closeProkerModal(event)">
+      <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <span class="mini-label">GRAND DESIGN ORGANISASI • RESONANSI JUANG</span>
+            <h3 id="proker-modal-title">Program Kerja Departemen</h3>
+          </div>
+          <button type="button" class="modal-close" aria-label="Tutup modal" onclick="closeProkerModal()">×</button>
+        </div>
+        <p id="proker-modal-desc" class="card-subtext"></p>
+        <div id="proker-modal-list" class="proker-list"></div>
       </div>
+    </div>
 
-      <!-- Bagian Ganti Jadwal Wawancara (Jika Berhalangan di Kemudian Hari) -->
-      <div id="ganti-jadwal-box" class="hidden" style="margin-top: 20px;">
-        <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border);" />
-        <h2>Ganti Jadwal Wawancara (Jika Berhalangan)</h2>
-        <p class="muted">Gunakan bagian ini jika kamu berhalangan pada jadwal sebelumnya. Kuota jadwal lama otomatis dikembalikan dan jadwal baru akan diperbarui.</p>
-        <div id="jadwal-aktif-info" class="selection-summary" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 14px;"></div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="ganti-slot-1">Jadwal Baru — <span id="label-ganti-1">Pilihan 1</span></label>
-            <select id="ganti-slot-1">
-              <option value="">-- Memuat jadwal... --</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="ganti-slot-2">Jadwal Baru — <span id="label-ganti-2">Pilihan 2</span></label>
-            <select id="ganti-slot-2">
-              <option value="">-- Memuat jadwal... --</option>
-            </select>
-          </div>
-        </div>
-
-        <button type="button" id="ganti-jadwal-btn" class="btn">Simpan Perubahan Jadwal</button>
-        <div id="ganti-jadwal-alert" class="alert hidden"></div>
-      </div>
-    </section>
-
-    <!-- Bagian 4: Cek Status Kelulusan Berdasarkan NIM -->
-    <section id="cek-status-section" class="card">
-      <h2>Cek Status Pendaftaran, Jadwal Zoom & Kelulusan</h2>
-      <p class="muted">Masukkan NIM (huruf kapital, contoh: G1A025110) untuk melihat status berkas, jadwal wawancara Zoom, dan hasil kelulusan.</p>
-      <form id="cek-status-form" style="margin-top: 12px;">
-        <div class="form-grid" style="margin-top: 0; align-items: end;">
-          <div class="form-group" style="margin-bottom: 0;">
-            <label for="cek-nim-input">NIM Peserta</label>
-            <input type="text" id="cek-nim-input" placeholder="Contoh: G1A025110" style="text-transform: uppercase;" required />
-          </div>
-          <div class="form-group" style="margin-bottom: 0;">
-            <button type="submit" id="cek-status-btn" class="btn">Cek Status</button>
-          </div>
-        </div>
-      </form>
-      <div id="cek-status-alert" class="alert hidden"></div>
-      <div id="cek-status-hasil" class="selection-summary hidden" style="flex-direction: column; align-items: flex-start; gap: 8px;"></div>
-    </section>
-  </main>
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
 
   <script src="assets/js/config.js"></script>
   <script src="assets/js/app.js"></script>
