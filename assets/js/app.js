@@ -8,17 +8,17 @@ const state = {
   currentView: 'home',
   slideIndex: 0,
   quoteIndex: 0,
-  selectedDepts: [], // maks 2 item: [deptId1, deptId2]
+  selectedDepts: [],
   selectedSlotId: '',
   slots: [],
   uploads: {
-    ml: null,     // { name, base64, mimeType, url }
+    ml: null,
     cv: null,
-    photo: null
+    photo: null,
+    photoPreview: ''
   }
 };
 
-// ==================== INISIALISASI ====================
 document.addEventListener('DOMContentLoaded', async () => {
   state.slots = loadSlotsFromCacheOrDefault();
   renderHeroCarousel();
@@ -27,7 +27,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderSlotsGrid();
   hydrateFromSavedSession();
 
-  // Sinkronisasi slot & link rapat dari Apps Script bila URL sudah dikonfigurasi
   await syncSlotsFromBackend();
 });
 
@@ -45,9 +44,8 @@ function showToast(message) {
 }
 
 function handleImageFallback(imgEl) {
-  if (imgEl.dataset.fallbackApplied) return;
+  if (!imgEl || imgEl.dataset.fallbackApplied) return;
   imgEl.dataset.fallbackApplied = '1';
-  // Fallback SVG ringan jika file gambar belum tersedia di assets/img/
   imgEl.src =
     'data:image/svg+xml;charset=UTF-8,' +
     encodeURIComponent(
@@ -58,7 +56,6 @@ function handleImageFallback(imgEl) {
     );
 }
 
-// ==================== NAVIGASI 3 TAMPILAN ====================
 function navigateTo(viewName) {
   state.currentView = viewName;
 
@@ -81,11 +78,10 @@ function navigateTo(viewName) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ==================== CAROUSEL FOTO 10 DEPARTEMEN & GRADASI MATCHING ====================
 function renderHeroCarousel() {
   const slidesWrap = document.getElementById('hero-slides');
   const dotsWrap = document.getElementById('hero-dots');
-  if (!slidesWrap || !dotsWrap) return;
+  if (!slidesWrap || !dotsWrap || !Array.isArray(APP_CONFIG.DEPARTMENTS)) return;
 
   slidesWrap.innerHTML = APP_CONFIG.DEPARTMENTS.map((dept, idx) => `
     <img
@@ -121,16 +117,17 @@ function applySlideTheme(idx) {
   });
 
   const badge = document.getElementById('hero-dept-caption');
-  if (badge) badge.textContent = `Sorotan Departemen: ${dept.name} • ${dept.tagline}`;
+  if (badge && dept) badge.textContent = `Sorotan Departemen: ${dept.name} • ${dept.tagline}`;
 
   const quoteEl = document.getElementById('hero-quote');
-  if (quoteEl) quoteEl.textContent = quote;
+  if (quoteEl && quote) quoteEl.textContent = quote;
 
-  // Sinkronkan warna gradasi & aksen utama agar matching dengan foto departemen aktif
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--dynamic-primary', dept.accent || '#e11d2e');
-  rootStyle.setProperty('--dynamic-secondary', dept.accentDark || '#881337');
-  rootStyle.setProperty('--dynamic-tint', `${dept.accent || '#e11d2e'}16`);
+  if (dept) {
+    rootStyle.setProperty('--dynamic-primary', dept.accent || '#e11d2e');
+    rootStyle.setProperty('--dynamic-secondary', dept.accentDark || '#881337');
+    rootStyle.setProperty('--dynamic-tint', `${dept.accent || '#e11d2e'}16`);
+  }
 }
 
 function setSlide(idx) {
@@ -157,7 +154,6 @@ function startCarouselRotation() {
   }, 4200);
 }
 
-// ==================== PENYIMPANAN PROFIL PERSISTEN & GANTI AKUN ====================
 function getAllProfiles() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEYS.PROFILES) || '{}');
@@ -191,7 +187,7 @@ function switchAccount() {
   localStorage.removeItem(STORAGE_KEYS.SESSION_NIM);
   state.selectedDepts = [];
   state.selectedSlotId = '';
-  state.uploads = { ml: null, cv: null, photo: null };
+  state.uploads = { ml: null, cv: null, photo: null, photoPreview: '' };
   document.getElementById('quick-start-form')?.reset();
   document.getElementById('registration-form')?.reset();
   updateSelectionUI();
@@ -292,7 +288,6 @@ function handleQuickStart(e) {
   navigateTo('register');
 }
 
-// ==================== TAMPILAN 2: DEPARTEMEN (3 KOLOM) & MODAL PROKER GDO ====================
 function renderDepartmentsGrid() {
   const grid = document.getElementById('departments-grid');
   if (!grid) return;
@@ -394,7 +389,6 @@ function closeProkerModal(event) {
   document.getElementById('proker-modal')?.classList.add('hidden');
 }
 
-// ==================== SLOT WAWANCARA & LINK GMEET / ZOOM ====================
 function loadSlotsFromCacheOrDefault() {
   try {
     const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.SLOTS) || 'null');
@@ -473,7 +467,6 @@ function updateMeetingPanelForSelectedSlot() {
   setLink(zoomEl, slot?.zoomUrl, 'Buka Link Zoom');
 }
 
-// ==================== UPLOAD FILE & SUBMIT PENDAFTARAN ====================
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -608,7 +601,6 @@ async function handleSubmitRegistration(e) {
       }
     }
 
-    // Hindari menyimpan string base64 besar di localStorage agar kuota browser tidak penuh
     const lightweightFiles = {
       ml: filesPayload.ml ? { name: filesPayload.ml.name, folder: 'Motivation Letter', url: filesPayload.ml.url || '' } : null,
       cv: filesPayload.cv ? { name: filesPayload.cv.name, folder: 'CV', url: filesPayload.cv.url || '' } : null,
@@ -636,7 +628,6 @@ async function handleSubmitRegistration(e) {
   }
 }
 
-// ==================== TAMPILAN 3: CEK KELULUSAN ====================
 function prefillGraduationNim() {
   const input = document.getElementById('grad-nim-input');
   const active = getActiveProfile();
@@ -668,7 +659,6 @@ async function handleCheckGraduation(e) {
     }
   }
 
-  // Fallback lokal untuk keperluan uji coba tampilan sebelum Sheet kelulusan terisi
   if (!record) {
     const localProfile = getAllProfiles()[nim];
     if (localProfile) {
@@ -707,7 +697,6 @@ function renderGraduationResult(rec) {
   const headline = document.getElementById('grad-headline');
   const subheadline = document.getElementById('grad-subheadline');
 
-  // Header biru jika lulus, merah jika tidak lulus
   header.classList.remove('grad-header-pass', 'grad-header-fail');
   header.classList.add(isPassed ? 'grad-header-pass' : 'grad-header-fail');
 
@@ -724,13 +713,11 @@ function renderGraduationResult(rec) {
     ? `Selamat atas amanah barumu bersama ${rec.departemen || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
     : 'Setiap langkah dan proses yang telah kamu jalani adalah bagian dari perjalanan bertumbuh. Tetap berkarya untuk KBMK Unsoed!';
 
-  // Pas foto dari berkas Pas Foto 3x4: terang jika lulus, agak buram jika tidak lulus
   const photoEl = document.getElementById('grad-photo');
   const localProfile = getAllProfiles()[normalizeNim(rec.nim)];
   photoEl.src = rec.photoUrl || localProfile?.photoPreview || 'assets/img/dept-psdm.jpg';
   photoEl.classList.toggle('is-blurred', !isPassed);
 
-  // Ucapan Kepala Departemen (teks dari SPS / PDF / Google Docs)
   const deptKey = String(rec.deptId || rec.departemen || '').toUpperCase();
   const matchedDept = APP_CONFIG.DEPARTMENTS.find(
     (d) => d.id.toUpperCase() === deptKey || d.name.toUpperCase() === deptKey
@@ -756,7 +743,6 @@ function renderGraduationResult(rec) {
   }
   actionsEl.innerHTML = docButtons.join('');
 
-  // Link Surat Penerimaan PH HMJ KBMK Unsoed 2027 (PDF di Google Drive)
   const letterBtn = document.getElementById('grad-letter-link');
   const letterUrl = String(rec.suratPdfUrl || '').trim();
   if (isPassed && letterUrl && /^https?:\/\//i.test(letterUrl)) {
