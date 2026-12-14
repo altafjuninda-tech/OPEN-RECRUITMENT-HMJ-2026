@@ -1,5 +1,5 @@
 const APP_CONFIG = {
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a91806AvF0kX7AmNVt9rimM1mtvUBH0Vk8PhNMpS0A3_JffGyTQ-ITD4D-RAXOldrg/exec',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a9l8O6AvFOkX7AmNvI9riM1mtvUBH0Vk8PhNMpsOA3_JffGyTQ-ITD4D-RAXOldrg/exec',
 
   QUOTES: [
     '"Bersuara, bertumbuh, dan berjuang untuk KBMK Unsoed."',
