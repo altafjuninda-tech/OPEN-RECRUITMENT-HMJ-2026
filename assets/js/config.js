@@ -13,7 +13,7 @@ const APP_CONFIG = {
       name: 'Sekbend',
       tagline: 'Administrasi, tata kelola surat, LPJ & manajemen keuangan',
       image: 'assets/img/dept-sekben.jpg',
-      carouselImage: 'assets/img/carousel-sekben.jpg',
+      carouselImage: 'assets/img/carousel-sekbend.jpg',
       accent: '#dc2626',
       accentDark: '#7f1d1d',
       prokers: [

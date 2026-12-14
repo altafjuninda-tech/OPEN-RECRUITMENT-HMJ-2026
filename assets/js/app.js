@@ -49,6 +49,7 @@ function handleImageFallback(imgEl) {
   if (imgEl.dataset.fallbackSrc && !imgEl.dataset.deptFallbackTried) {
     imgEl.dataset.deptFallbackTried = '1';
     imgEl.src = imgEl.dataset.fallbackSrc;
+    syncSlideBackdrop(imgEl);
     return;
   }
 
@@ -62,6 +63,14 @@ function handleImageFallback(imgEl) {
         <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#f9fafb" font-family="sans-serif" font-size="22" font-weight="bold">RESONANSI JUANG 27/28</text>
       </svg>`
     );
+  syncSlideBackdrop(imgEl);
+}
+
+function syncSlideBackdrop(imgEl) {
+  const slide = imgEl.closest('.hero-slide');
+  if (slide && imgEl.src) {
+    slide.style.setProperty('--slide-image', `url('${imgEl.src}')`);
+  }
 }
 
 function navigateTo(viewName) {
@@ -95,13 +104,15 @@ function renderHeroCarousel() {
     const primarySrc = dept.carouselImage || dept.image;
     const fallbackSrc = dept.carouselImage ? dept.image : '';
     return `
-      <img
-        src="${primarySrc}"
-        data-fallback-src="${fallbackSrc}"
-        alt="Carousel Departemen ${dept.name}"
-        class="hero-slide-img ${idx === 0 ? 'active' : ''}"
-        onerror="handleImageFallback(this)"
-      />
+      <div class="hero-slide ${idx === 0 ? 'active' : ''}" style="--slide-image: url('${new URL(primarySrc, window.location.href).href}')">
+        <img
+          src="${primarySrc}"
+          data-fallback-src="${fallbackSrc}"
+          alt="Carousel Departemen ${dept.name}"
+          class="hero-slide-img"
+          onerror="handleImageFallback(this)"
+        />
+      </div>
     `;
   }).join('');
 
@@ -121,8 +132,8 @@ function applySlideTheme(idx) {
   const dept = APP_CONFIG.DEPARTMENTS[idx] || APP_CONFIG.DEPARTMENTS[0];
   const quote = APP_CONFIG.QUOTES[state.quoteIndex % APP_CONFIG.QUOTES.length];
 
-  document.querySelectorAll('.hero-slide-img').forEach((img, i) => {
-    img.classList.toggle('active', i === idx);
+  document.querySelectorAll('.hero-slide').forEach((slide, i) => {
+    slide.classList.toggle('active', i === idx);
   });
 
   document.querySelectorAll('.hero-dot').forEach((dot, i) => {
