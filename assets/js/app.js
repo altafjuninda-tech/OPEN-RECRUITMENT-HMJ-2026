@@ -611,8 +611,12 @@ async function handleSubmitRegistration(e) {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
+      if (!res.ok) throw new Error(`Backend merespons HTTP ${res.status}`);
       backendResponse = await res.json();
-      if (backendResponse && backendResponse.files) {
+      if (!backendResponse || backendResponse.ok === false) {
+        throw new Error(backendResponse?.error || 'Backend gagal menyimpan pendaftaran');
+      }
+      if (backendResponse.files) {
         if (backendResponse.files.mlUrl) filesPayload.ml = { ...(filesPayload.ml || {}), url: backendResponse.files.mlUrl, base64: '' };
         if (backendResponse.files.cvUrl) filesPayload.cv = { ...(filesPayload.cv || {}), url: backendResponse.files.cvUrl, base64: '' };
         if (backendResponse.files.photoUrl) {
@@ -670,6 +674,7 @@ async function handleCheckGraduation(e) {
   emptyNotice.classList.add('hidden');
 
   let record = null;
+  let pendingFromBackend = false;
 
   if (APP_CONFIG.APPS_SCRIPT_URL && !APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
     try {
@@ -677,10 +682,19 @@ async function handleCheckGraduation(e) {
       const json = await res.json();
       if (json && json.ok && json.found && json.data) {
         record = json.data;
+      } else if (json && json.ok && json.pending) {
+        pendingFromBackend = true;
       }
     } catch {
       // Fallback ke data lokal bila offline
     }
+  }
+
+  if (pendingFromBackend) {
+    resultCard.classList.add('hidden');
+    emptyNotice.textContent = `Hasil kelulusan NIM ${nim} belum diumumkan. Silakan cek kembali sesuai jadwal pengumuman panitia.`;
+    emptyNotice.classList.remove('hidden');
+    return;
   }
 
   if (!record) {
