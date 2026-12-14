@@ -2,9 +2,9 @@ const APP_CONFIG = {
   APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby61a91806AvF0kX7AmNVt9rimM1mtvUBH0Vk8PhNMpS0A3_JffGyTQ-ITD4D-RAXOldrg/exec',
 
   QUOTES: [
-    '"Suara yang beresonansi lahir dari keberanian melangkah dan berjuang bersama untuk KBMK Unsoed."',
-    '"Bertumbuh bersama anggotanya, mengabdi dengan makna, dan menjaga semangat perjuangan yang berkelanjutan."',
-    '"Setiap langkah kecil yang dikerjakan dengan tulus akan menggema menjadi dampak besar bagi sesama."'
+    '"Bersuara, bertumbuh, dan berjuang untuk KBMK Unsoed."',
+    '"Mengabdi dengan makna bersama Resonansi Juang."',
+    '"Langkah kecil hari ini, dampak besar bagi sesama."'
   ],
 
   DEPARTMENTS: [

@@ -46,7 +46,6 @@ function showToast(message) {
 function handleImageFallback(imgEl) {
   if (!imgEl) return;
 
-  // Jika carouselImage belum ada di folder, jatuh ke foto departemen utama dulu
   if (imgEl.dataset.fallbackSrc && !imgEl.dataset.deptFallbackTried) {
     imgEl.dataset.deptFallbackTried = '1';
     imgEl.src = imgEl.dataset.fallbackSrc;
@@ -131,7 +130,7 @@ function applySlideTheme(idx) {
   });
 
   const badge = document.getElementById('hero-dept-caption');
-  if (badge && dept) badge.textContent = `Sorotan Departemen: ${dept.name} • ${dept.tagline}`;
+  if (badge && dept) badge.textContent = `Departemen ${dept.name}`;
 
   const quoteEl = document.getElementById('hero-quote');
   if (quoteEl && quote) quoteEl.textContent = quote;
