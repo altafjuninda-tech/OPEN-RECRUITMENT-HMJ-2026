@@ -1059,60 +1059,55 @@ body {
     padding: 14px;
   }
 
+  /* Versi ramping dari tampilan laptop: teks kiri, foto kanan */
   .hero-stage {
     min-height: 0;
-    aspect-ratio: 4 / 3;
-    border-radius: 18px;
+    aspect-ratio: 2.2 / 1;
+    border-radius: 16px;
     align-items: flex-end;
   }
 
-  /* Foto menutup penuh kartu dari atas ke bawah (sedikit terpotong kiri-kanan) */
   .hero-slide-img {
-    left: 0;
+    left: auto;
     right: 0;
-    width: 100%;
+    width: 70%;
     height: 100%;
     object-fit: cover;
     object-position: center;
   }
 
-  /* Gradasi tipis hanya di area kalimat agar foto tetap terlihat penuh */
-  .hero-gradient-overlay {
-    background: linear-gradient(
-      180deg,
-      rgba(15, 23, 42, 0) 48%,
-      rgba(15, 23, 42, 0.18) 64%,
-      rgba(15, 23, 42, 0.42) 80%,
-      rgba(15, 23, 42, 0.58) 100%
-    );
-  }
-
   .hero-content {
-    width: 100%;
+    width: 54%;
     max-width: none;
-    padding: 14px 16px 46px;
+    padding: 8px 6px 28px 14px;
   }
 
   .hero-tag {
-    font-size: 0.56rem;
-    padding: 3px 8px;
-    margin-bottom: 6px;
+    font-size: 0.5rem;
+    padding: 2px 6px;
+    margin-bottom: 4px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hero-title {
-    font-size: 1.02rem;
-    margin-bottom: 5px;
+    font-size: 0.8rem;
+    line-height: 1.16;
+    margin-bottom: 4px;
   }
 
   .hero-quote {
-    font-size: 0.7rem;
-    line-height: 1.32;
-    margin-bottom: 8px;
+    font-size: 0.62rem;
+    line-height: 1.3;
+    margin-bottom: 6px;
+    -webkit-line-clamp: 1;
   }
 
   .hero-dept-pill {
-    font-size: 0.62rem;
-    padding: 3px 8px;
+    font-size: 0.56rem;
+    padding: 2px 7px;
   }
 
   .hero-controls {
