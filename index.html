@@ -257,29 +257,35 @@
               </div>
             </div>
 
+            <p class="upload-note">
+              <strong>Wajib diunggah:</strong> ketiga berkas di bawah harus dipilih terlebih dahulu.
+              Tombol <em>Simpan &amp; Kirim</em> baru aktif setelah semuanya lengkap.
+            </p>
+
             <div class="three-col-form">
-              <div class="upload-box">
-                <label for="file-ml">Motivation Letter (PDF)</label>
-                <input id="file-ml" type="file" accept=".pdf,application/pdf" />
+              <div id="upload-box-ml" class="upload-box">
+                <label for="file-ml">Motivation Letter (PDF) <span class="req-badge">Wajib</span></label>
+                <input id="file-ml" type="file" accept=".pdf,application/pdf" onchange="handleFileSelection('ml')" />
                 <small id="status-ml" class="file-meta">Belum ada file dipilih</small>
               </div>
 
-              <div class="upload-box">
-                <label for="file-cv">CV (PDF)</label>
-                <input id="file-cv" type="file" accept=".pdf,application/pdf" />
+              <div id="upload-box-cv" class="upload-box">
+                <label for="file-cv">CV (PDF) <span class="req-badge">Wajib</span></label>
+                <input id="file-cv" type="file" accept=".pdf,application/pdf" onchange="handleFileSelection('cv')" />
                 <small id="status-cv" class="file-meta">Belum ada file dipilih</small>
               </div>
 
-              <div class="upload-box">
-                <label for="file-photo">Pas Foto 3x4 (JPG/PNG)</label>
-                <input id="file-photo" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewPhotoFile(this)" />
+              <div id="upload-box-photo" class="upload-box">
+                <label for="file-photo">Pas Foto 3x4 (JPG/PNG) <span class="req-badge">Wajib</span></label>
+                <input id="file-photo" type="file" accept="image/jpeg,image/png,image/webp" onchange="handleFileSelection('photo')" />
                 <small id="status-photo" class="file-meta">Belum ada file dipilih</small>
               </div>
             </div>
           </div>
 
           <div class="submit-bar">
-            <button id="submit-reg-btn" type="submit" class="btn btn-primary btn-lg">Simpan Pendaftaran & Jadwal</button>
+            <p id="submit-hint" class="submit-hint warn">Unggah 3 berkas wajib untuk mengaktifkan tombol simpan.</p>
+            <button id="submit-reg-btn" type="submit" class="btn btn-primary btn-lg" disabled>Unggah 3 Berkas Dulu</button>
           </div>
         </form>
       </section>
@@ -328,7 +334,7 @@
                 <h3 id="grad-name">-</h3>
                 <p id="grad-nim" class="profile-nim">-</p>
                 <div class="grad-dept-box">
-                  <span>Departemen Diterima:</span>
+                  <span id="grad-dept-label">Departemen Diterima:</span>
                   <strong id="grad-dept">-</strong>
                 </div>
                 <p id="grad-greeting-text" class="grad-greeting-text"></p>
@@ -360,6 +366,16 @@
         </div>
 
         <div id="grad-empty-notice" class="tsel-card empty-state hidden"></div>
+
+        <!-- Status: panitia belum mengumumkan / NIM belum masuk rekap kelulusan -->
+        <div id="grad-pending-card" class="grad-pending-card hidden">
+          <div class="grad-pending-icon">⏳</div>
+          <span class="mini-label">STATUS PENGUMUMAN</span>
+          <h2 id="grad-pending-title">Belum Ada Hasil Kelulusan</h2>
+          <p id="grad-pending-text" class="grad-pending-text"></p>
+          <div id="grad-pending-meta" class="grad-pending-meta"></div>
+          <button type="button" class="btn btn-secondary" onclick="ulangiCekKelulusan()">Cek Ulang</button>
+        </div>
       </section>
     </main>
 

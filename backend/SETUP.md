@@ -52,7 +52,8 @@ Sheet **Kelulusan** — kolom:
 `NIM | Nama | Status | Departemen | Ucapan Teks | Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF`
 
 - **Status** harus final: `LULUS`, `DITERIMA`, `TIDAK LULUS`, `TIDAK DITERIMA`, `DITOLAK`, atau `GAGAL`.
-- Selama status masih kosong/`Dalam Proses`, website menampilkan “hasil belum diumumkan”.
+- Selama status masih kosong/`Dalam Proses`, website menampilkan kartu **“Belum Ada Hasil Kelulusan”** (bukan kartu tidak lulus).
+- NIM yang belum tercantum di sheet **Kelulusan** juga ditampilkan sebagai **“Belum Ada Hasil Kelulusan”**, lengkap dengan info jumlah peserta yang hasilnya sudah terbit (`announced`).
 - Foto peserta diambil otomatis dari sheet **Pendaftaran** (kolom `link_pas_foto_3x4`).
 - Nama departemen harus sama dengan nama di `config.js` (contoh: `Sekbend`, `PSDM`, `Sosial`) agar ucapan Kadep bawaan ikut tampil.
 
@@ -82,6 +83,7 @@ Cek kelulusan (ganti NIM dengan yang ada di sheet Kelulusan):
 
 ## Catatan
 
+- **Unggah 3 berkas wajib** (Motivation Letter PDF, CV PDF, Pas Foto 3x4 JPG/PNG/WEBP) sebelum tombol **Simpan Pendaftaran & Jadwal** aktif. Backend juga menolak `submitRegistration` bila salah satu berkas kosong (`base64` maupun `url`).
 - Upload file dibatasi 8 MB per berkas.
 - Script menghapus file lama dengan nama sama sebelum mengunggah versi baru.
 - Pendaftar dengan NIM yang sama akan memperbarui baris lama, bukan menambah baris baru.

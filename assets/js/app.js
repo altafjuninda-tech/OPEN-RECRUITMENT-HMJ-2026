@@ -4,6 +4,14 @@ const STORAGE_KEYS = {
   SLOTS: 'RJ_2728_SLOTS_V1'
 };
 
+const MAX_UPLOAD_MB = 8;
+
+const REQUIRED_FILES = [
+  { key: 'ml', inputId: 'file-ml', boxId: 'upload-box-ml', statusId: 'status-ml', label: 'Motivation Letter', type: 'pdf' },
+  { key: 'cv', inputId: 'file-cv', boxId: 'upload-box-cv', statusId: 'status-cv', label: 'CV', type: 'pdf' },
+  { key: 'photo', inputId: 'file-photo', boxId: 'upload-box-photo', statusId: 'status-photo', label: 'Pas Foto 3x4', type: 'image' }
+];
+
 const state = {
   currentView: 'home',
   slideIndex: 0,
@@ -26,9 +34,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderDepartmentsGrid();
   renderSlotsGrid();
   hydrateFromSavedSession();
+  refreshFileStatuses();
+  updateSubmitGate();
 
   await syncSlotsFromBackend();
 });
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
 
 function normalizeNim(val) {
   return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -216,6 +236,8 @@ function switchAccount() {
   document.getElementById('registration-form')?.reset();
   updateSelectionUI();
   renderSlotsGrid();
+  refreshFileStatuses();
+  updateSubmitGate();
   hydrateFromSavedSession();
   showToast('Sesi direset. Silakan masuk dengan akun/NIM baru.');
 }
@@ -520,6 +542,120 @@ function previewPhotoFile(inputEl) {
   reader.readAsDataURL(file);
 }
 
+/* ==================== KEWAJIBAN UPLOAD BERKAS ==================== */
+
+function getRequiredFileItem(key) {
+  return REQUIRED_FILES.find((item) => item.key === key) || null;
+}
+
+function getSelectedFile(key) {
+  const item = getRequiredFileItem(key);
+  const input = item ? document.getElementById(item.inputId) : null;
+  return input?.files?.[0] || null;
+}
+
+function getSavedFile(key) {
+  const profile = getActiveProfile();
+  const saved = profile && profile.files ? profile.files[key] : null;
+  if (saved && (saved.url || saved.name)) return saved;
+  return null;
+}
+
+function validateSelectedFile(key, file) {
+  const item = getRequiredFileItem(key);
+  if (!item || !file) return '';
+  const name = String(file.name || '').toLowerCase();
+  if (item.type === 'pdf' && !name.endsWith('.pdf')) {
+    return `${item.label} harus berformat PDF.`;
+  }
+  if (item.type === 'image' && !/\.(jpe?g|png|webp)$/.test(name)) {
+    return `${item.label} harus berupa JPG, PNG, atau WEBP.`;
+  }
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+    return `${item.label} melebihi ${MAX_UPLOAD_MB} MB. Kompres dulu filenya sebelum diunggah.`;
+  }
+  return '';
+}
+
+function handleFileSelection(key) {
+  const item = getRequiredFileItem(key);
+  const input = item ? document.getElementById(item.inputId) : null;
+  const file = input?.files?.[0] || null;
+
+  if (file) {
+    const err = validateSelectedFile(key, file);
+    if (err) {
+      input.value = '';
+      showToast(err);
+    } else if (key === 'photo') {
+      previewPhotoFile(input);
+    }
+  }
+
+  refreshFileStatuses();
+  updateSubmitGate();
+}
+
+function refreshFileStatuses() {
+  REQUIRED_FILES.forEach((item) => {
+    const input = document.getElementById(item.inputId);
+    const statusEl = document.getElementById(item.statusId);
+    const box = document.getElementById(item.boxId);
+    if (!statusEl || !box) return;
+
+    const file = input?.files?.[0] || null;
+    const saved = getSavedFile(item.key);
+
+    box.classList.remove('is-ready', 'is-missing');
+
+    if (file) {
+      const kb = Math.max(1, Math.round(file.size / 1024));
+      statusEl.textContent = `${file.name} (${kb} KB) — siap diunggah`;
+      box.classList.add('is-ready');
+    } else if (saved && saved.url) {
+      statusEl.innerHTML = `Sudah tersimpan: <a href="${escapeHtml(saved.url)}" target="_blank" rel="noopener noreferrer" class="doc-link">${escapeHtml(saved.name || 'Lihat berkas')}</a>`;
+      box.classList.add('is-ready');
+    } else if (saved && saved.name) {
+      statusEl.textContent = `Sudah tersimpan: ${saved.name}`;
+      box.classList.add('is-ready');
+    } else {
+      statusEl.textContent = 'Belum ada file dipilih';
+      box.classList.add('is-missing');
+    }
+  });
+}
+
+function isFileSatisfied(item) {
+  if (getSelectedFile(item.key)) return true;
+  const saved = getSavedFile(item.key);
+  return Boolean(saved && (saved.url || saved.name));
+}
+
+function getMissingRequiredFiles() {
+  return REQUIRED_FILES.filter((item) => !isFileSatisfied(item));
+}
+
+function updateSubmitGate() {
+  const btn = document.getElementById('submit-reg-btn');
+  const hint = document.getElementById('submit-hint');
+  if (!btn || !hint || btn.dataset.uploading === '1') return;
+
+  const missing = getMissingRequiredFiles();
+  btn.disabled = missing.length > 0;
+  hint.classList.remove('warn', 'ok');
+
+  if (missing.length) {
+    btn.textContent = `Unggah ${missing.length} Berkas Dulu`;
+    hint.textContent = `Wajib diunggah sebelum menyimpan: ${missing.map((m) => m.label).join(', ')}.`;
+    hint.classList.add('warn');
+  } else {
+    btn.textContent = 'Simpan Pendaftaran & Jadwal';
+    hint.textContent = 'Semua berkas wajib sudah siap. Pendaftaran bisa disimpan & dikirim.';
+    hint.classList.add('ok');
+  }
+  return missing.length === 0;
+}
+
 function populateRegistrationFormFromSession() {
   const profile = getActiveProfile();
   if (!profile) return;
@@ -542,6 +678,8 @@ function populateRegistrationFormFromSession() {
 
   updateSelectionUI();
   renderSlotsGrid();
+  refreshFileStatuses();
+  updateSubmitGate();
 }
 
 async function handleSubmitRegistration(e) {
@@ -563,7 +701,16 @@ async function handleSubmitRegistration(e) {
     return;
   }
 
+  const missingFiles = getMissingRequiredFiles();
+  if (missingFiles.length) {
+    showToast(`Wajib unggah dulu: ${missingFiles.map((m) => m.label).join(', ')}.`);
+    refreshFileStatuses();
+    updateSubmitGate();
+    return;
+  }
+
   const submitBtn = document.getElementById('submit-reg-btn');
+  submitBtn.dataset.uploading = '1';
   submitBtn.disabled = true;
   submitBtn.textContent = 'Menyimpan data & mengunggah berkas...';
 
@@ -571,6 +718,13 @@ async function handleSubmitRegistration(e) {
     const mlInput = document.getElementById('file-ml');
     const cvInput = document.getElementById('file-cv');
     const photoInput = document.getElementById('file-photo');
+
+    REQUIRED_FILES.forEach((item) => {
+      const f = getSelectedFile(item.key);
+      if (!f) return;
+      const err = validateSelectedFile(item.key, f);
+      if (err) throw new Error(err);
+    });
 
     const prevProfile = getActiveProfile() || {};
     const filesPayload = { ...(prevProfile.files || {}) };
@@ -647,12 +801,17 @@ async function handleSubmitRegistration(e) {
     });
 
     showToast('Pendaftaran & jadwal wawancara berhasil disimpan.');
+    ['file-ml', 'file-cv', 'file-photo'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
     navigateTo('home');
   } catch (err) {
     showToast(`Gagal menyimpan: ${err.message || 'Periksa koneksi / Apps Script'}`);
   } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = 'Simpan Pendaftaran & Jadwal';
+    delete submitBtn.dataset.uploading;
+    refreshFileStatuses();
+    updateSubmitGate();
   }
 }
 
@@ -664,65 +823,113 @@ function prefillGraduationNim() {
   }
 }
 
+function resetGraduationUI() {
+  document.getElementById('graduation-result-card')?.classList.add('hidden');
+  document.getElementById('grad-pending-card')?.classList.add('hidden');
+  document.getElementById('grad-empty-notice')?.classList.add('hidden');
+}
+
 async function handleCheckGraduation(e) {
   e.preventDefault();
   const nim = normalizeNim(document.getElementById('grad-nim-input').value);
-  if (!nim) return;
+  if (!nim) {
+    showToast('Masukkan NIM terlebih dahulu.');
+    return;
+  }
 
-  const resultCard = document.getElementById('graduation-result-card');
-  const emptyNotice = document.getElementById('grad-empty-notice');
-  emptyNotice.classList.add('hidden');
+  const form = document.getElementById('check-graduation-form');
+  const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+  const labelTombol = submitBtn ? submitBtn.textContent : 'Cek Hasil Kelulusan';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Memeriksa…';
+  }
+  resetGraduationUI();
 
-  let record = null;
-  let pendingFromBackend = false;
+  const backendReady = Boolean(
+    APP_CONFIG.APPS_SCRIPT_URL &&
+    !APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')
+  );
 
-  if (APP_CONFIG.APPS_SCRIPT_URL && !APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
+  let json = null;
+  let offline = false;
+
+  if (backendReady) {
     try {
       const res = await fetch(`${APP_CONFIG.APPS_SCRIPT_URL}?action=checkGraduation&nim=${encodeURIComponent(nim)}`);
-      const json = await res.json();
-      if (json && json.ok && json.found && json.data) {
-        record = json.data;
-      } else if (json && json.ok && json.pending) {
-        pendingFromBackend = true;
-      }
+      json = await res.json();
     } catch {
-      // Fallback ke data lokal bila offline
+      offline = true;
     }
+  } else {
+    offline = true;
   }
 
-  if (pendingFromBackend) {
-    resultCard.classList.add('hidden');
-    emptyNotice.textContent = `Hasil kelulusan NIM ${nim} belum diumumkan. Silakan cek kembali sesuai jadwal pengumuman panitia.`;
-    emptyNotice.classList.remove('hidden');
-    return;
+  if (json && json.ok && json.found && json.data) {
+    renderGraduationResult(json.data);
+  } else {
+    // NIM belum ada di rekap / status belum final / backend belum bisa dihubungi:
+    // JANGAN pernah tampilkan kartu tidak lulus untuk kondisi ini.
+    showGraduationPending(nim, {
+      offline,
+      pending: Boolean(json && json.pending),
+      announced: Number(json && json.announced) || 0,
+      error: json && json.ok === false ? String(json.error || '') : ''
+    });
   }
 
-  if (!record) {
-    const localProfile = getAllProfiles()[nim];
-    if (localProfile) {
-      record = {
-        nim: localProfile.nim,
-        nama: localProfile.nama,
-        status: 'MENUNGGU KONFIRMASI',
-        departemen: (APP_CONFIG.DEPARTMENTS.find((d) => d.id === (localProfile.departments || [])[0]) || {}).name || '-',
-        deptId: (localProfile.departments || [])[0] || '',
-        photoUrl: localProfile.photoPreview || '',
-        ucapanTeks: '',
-        ucapanPdfUrl: '',
-        ucapanGdocsUrl: '',
-        suratPdfUrl: ''
-      };
-    }
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = labelTombol;
+  }
+}
+
+function showGraduationPending(nim, info = {}) {
+  const card = document.getElementById('grad-pending-card');
+  const titleEl = document.getElementById('grad-pending-title');
+  const textEl = document.getElementById('grad-pending-text');
+  const metaEl = document.getElementById('grad-pending-meta');
+  if (!card || !titleEl || !textEl || !metaEl) return;
+
+  const profile = getAllProfiles()[nim] || null;
+  const nama = profile && profile.nama ? String(profile.nama) : '';
+  const announced = Number(info.announced) || 0;
+
+  let title = 'Belum Ada Hasil Kelulusan';
+  let text = '';
+
+  if (info.offline) {
+    title = 'Hasil Kelulusan Belum Dapat Dimuat';
+    text = `Data kelulusan untuk NIM ${nim} belum bisa diambil saat ini. Periksa koneksi internet lalu tekan tombol "Cek Ulang".`;
+  } else if (info.error) {
+    title = 'Gagal Memeriksa Kelulusan';
+    text = `Terjadi kendala saat mengambil data kelulusan untuk NIM ${nim}. Silakan coba lagi beberapa saat atau hubungi panitia.`;
+  } else if (announced === 0) {
+    text = `Panitia belum mengumumkan hasil kelulusan. NIM ${nim} belum memiliki hasil final pada rekap kelulusan — silakan cek kembali setelah pengumuman resmi dibuka.`;
+  } else {
+    text = `NIM ${nim} belum tercantum pada rekap kelulusan yang sudah diumumkan panitia. Pastikan NIM yang dimasukkan sudah benar, atau hubungi panitia bila kamu merasa sudah mendaftar.`;
   }
 
-  if (!record) {
-    resultCard.classList.add('hidden');
-    emptyNotice.textContent = `Data kelulusan untuk NIM ${nim} belum ditemukan pada rekap panitia.`;
-    emptyNotice.classList.remove('hidden');
-    return;
-  }
+  titleEl.textContent = title;
+  textEl.textContent = text;
 
-  renderGraduationResult(record);
+  const meta = [];
+  if (nama) meta.push(`<span>Nama: <strong>${escapeHtml(nama)}</strong></span>`);
+  meta.push(`<span>NIM: <strong>${escapeHtml(nim)}</strong></span>`);
+  if (!info.offline && announced > 0) {
+    meta.push(`<span>Hasil terbit: <strong>${announced} peserta</strong></span>`);
+  } else if (!info.offline) {
+    meta.push('<span>Status: <strong>Menunggu pengumuman</strong></span>');
+  }
+  if (info.error) meta.push(`<span>Info: <strong>${escapeHtml(info.error)}</strong></span>`);
+  metaEl.innerHTML = meta.join('');
+
+  card.classList.remove('hidden');
+}
+
+function ulangiCekKelulusan() {
+  const form = document.getElementById('check-graduation-form');
+  if (form) form.requestSubmit();
 }
 
 function renderGraduationResult(rec) {
@@ -737,6 +944,7 @@ function renderGraduationResult(rec) {
 
   header.classList.remove('grad-header-pass', 'grad-header-fail');
   header.classList.add(isPassed ? 'grad-header-pass' : 'grad-header-fail');
+  card.classList.toggle('mode-fail', !isPassed);
 
   pill.textContent = isPassed ? 'DINYATAKAN LULUS' : (statusUpper || 'BELUM LULUS');
   headline.textContent = isPassed
@@ -746,6 +954,7 @@ function renderGraduationResult(rec) {
 
   document.getElementById('grad-name').textContent = rec.nama || '-';
   document.getElementById('grad-nim').textContent = `NIM: ${normalizeNim(rec.nim)}`;
+  document.getElementById('grad-dept-label').textContent = isPassed ? 'Departemen Diterima:' : 'Status Seleksi:';
   document.getElementById('grad-dept').textContent = isPassed ? (rec.departemen || '-') : 'Tidak Diterima pada Periode Ini';
   document.getElementById('grad-greeting-text').textContent = isPassed
     ? `Selamat atas amanah barumu bersama ${rec.departemen || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
@@ -762,15 +971,18 @@ function renderGraduationResult(rec) {
   );
   const fallbackSpeech = matchedDept ? APP_CONFIG.KADEP_SPEECHES[matchedDept.id] : null;
 
-  document.getElementById('kadep-title').textContent = `Ucapan Kepala Departemen ${matchedDept ? matchedDept.name : (rec.departemen || '')}`;
+  document.getElementById('kadep-title').textContent = isPassed
+    ? `Ucapan Kepala Departemen ${matchedDept ? matchedDept.name : (rec.departemen || '')}`
+    : 'Pesan & Apresiasi Panitia';
 
   const speechText = rec.ucapanTeks || (isPassed && fallbackSpeech ? fallbackSpeech.text : '');
   const textEl = document.getElementById('kadep-text-content');
   textEl.textContent = speechText || (isPassed ? 'Ucapan kepala departemen akan segera ditampilkan.' : 'Pesan semangat dari panitia & jajaran Kabinet Resonansi Juang.');
 
   const actionsEl = document.getElementById('kadep-doc-actions');
-  const pdfUrl = rec.ucapanPdfUrl || (fallbackSpeech ? fallbackSpeech.pdfUrl : '');
-  const gdocsUrl = rec.ucapanGdocsUrl || (fallbackSpeech ? fallbackSpeech.gdocsUrl : '');
+  // Dokumen resmi (PDF/Google Docs) hanya relevan untuk peserta yang lulus.
+  const pdfUrl = isPassed ? (rec.ucapanPdfUrl || (fallbackSpeech ? fallbackSpeech.pdfUrl : '')) : '';
+  const gdocsUrl = isPassed ? (rec.ucapanGdocsUrl || (fallbackSpeech ? fallbackSpeech.gdocsUrl : '')) : '';
 
   const docButtons = [];
   if (pdfUrl) {

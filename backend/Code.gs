@@ -109,6 +109,20 @@ function saveRegistration(body) {
     throw new Error('Kuota slot wawancara sudah penuh');
   }
 
+  // Kewajiban unggah berkas: simpan ditolak bila salah satu berkas belum ada.
+  const files = body.files || {};
+  const wajibBerkas = [
+    { key: 'ml', label: 'Motivation Letter' },
+    { key: 'cv', label: 'CV' },
+    { key: 'photo', label: 'Pas Foto 3x4' }
+  ];
+  wajibBerkas.forEach((item) => {
+    const f = files[item.key];
+    if (!f || (!f.base64 && !f.url)) {
+      throw new Error(`Berkas ${item.label} wajib diunggah terlebih dahulu`);
+    }
+  });
+
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -278,11 +292,26 @@ function countRegistrationsBySlot_(ss) {
 
 /* ============================ GRADUATION ============================ */
 
+function countFinalGraduations_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const headers = getHeaderMap_(sheet);
+  const statusCol = headers['status'];
+  if (statusCol === undefined) return 0;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  let total = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const status = String(rows[i][statusCol] || '').trim().toUpperCase();
+    if (status && FINAL_STATUSES.indexOf(status) !== -1) total++;
+  }
+  return total;
+}
+
 function findGraduationByNim(nim) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = getGraduationSheet_(ss);
+  const announced = countFinalGraduations_(sheet);
 
-  if (sheet.getLastRow() < 2) return { found: false };
+  if (sheet.getLastRow() < 2) return { found: false, pending: true, announced: 0 };
 
   const headers = getHeaderMap_(sheet);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
@@ -294,11 +323,12 @@ function findGraduationByNim(nim) {
     const status = String(row.status || '').trim();
     // Jangan tampilkan hasil sebelum panitia menetapkan status final
     if (FINAL_STATUSES.indexOf(status.toUpperCase()) === -1) {
-      return { found: false, pending: true };
+      return { found: false, pending: true, announced };
     }
 
     return {
       found: true,
+      announced,
       data: {
         nim,
         nama: String(row.nama || '').trim(),
@@ -313,7 +343,8 @@ function findGraduationByNim(nim) {
     };
   }
 
-  return { found: false };
+  // NIM belum tercantum di rekap: artinya hasil kelulusannya belum ada.
+  return { found: false, pending: true, announced };
 }
 
 function findRegisteredPhotoByNim_(ss, nim) {
