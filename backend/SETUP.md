@@ -14,9 +14,9 @@ Folder Drive: `170JoAfudlwSrvQpADCdefJFlpZFvti2o`
 
 `setupSheets` akan:
 - Menambahkan kolom `slot_id` dan `jadwal_wawancara` di sheet **Pendaftaran** (kolom lama tetap utuh).
-- Membuat sheet **Slot** berisi 4 slot default (SLOT-01 … SLOT-04).
 - Membuat sheet **Kelulusan** beserta header.
 - Tidak mengubah/menghapus sheet lama `Jadwal_Wawancara` dan `Booking_Wawancara`.
+- Tidak lagi membuat sheet **Slot** — jadwal wawancara sepenuhnya dibaca dari sheet **Jadwal_Wawancara**.
 
 ## 2. Deploy ulang Web App
 
@@ -30,23 +30,25 @@ Folder Drive: `170JoAfudlwSrvQpADCdefJFlpZFvti2o`
 
 Jika membuat deployment baru, copy URL `/exec` yang baru lalu ganti `APPS_SCRIPT_URL` di `assets/js/config.js`.
 
-## 3. Isi sheet Slot
+## 3. Isi sheet Jadwal_Wawancara
 
-Sheet **Slot** — kolom:
+Satu-satunya sumber jadwal wawancara adalah sheet **Jadwal_Wawancara**. Kolom yang dibaca (urutan bebas, nama header tidak peka huruf besar/spasi):
 
-| Slot ID | Label | Kuota | Link Google Meet | Link Zoom | Departemen |
+| departemen | tanggal | waktu | kuota | link__zoom | terisi |
 |---|---|---|---|---|---|
-| SLOT-01 | Sesi 1 • 08.00 – 08.20 WIB | 3 | https://meet.google.com/... | | PSDM |
-| SLOT-02 | Sesi 2 • 08.20 – 08.40 WIB | 3 | | | PSDM, Sekbend |
-| SLOT-03 | Sesi 3 • 08.40 – 09.00 WIB | 2 | | | |
-| SLOT-04 | Sesi 4 • 09.00 – 09.20 WIB | 3 | | | Sosial |
+| kastrad | 2026-12-12 | 12.00-12.40 | 10 | https://meet.google.com/... | 5 |
+| sosial | 2026-12-13 | 13.00-13.20 | 6 | | 5 |
+| interna | | 13.20-13.40 | 8 | | |
 
-- `Sisa kuota` dihitung otomatis: **Kuota − jumlah pendaftar yang memilih slot itu**.
-- Jangan mengubah nama header.
-- Slot dengan kuota 0 otomatis dinonaktifkan di website.
-- **Departemen** (opsional, dipisah koma bila lebih dari satu): website hanya menampilkan slot yang departemennya termasuk 2 pilihan peserta. Boleh diisi kode (`SEKBEND`, `PSDM`, `SOSIAL`, `KASTRAD`, `PENDPRO`, `KESMA`, `MEDIKOM`, `INTERNA`, `EXTERNA`, `LITBANG`) atau nama departemen (`Sekbend`, `Sosial`, dst — tidak peka huruf besar/kecil).
-- Kosongkan kolom **Departemen** jika slot itu berlaku umum untuk semua departemen.
-- Backend menolak pendaftaran bila slot yang dipilih tidak cocok dengan departemen peserta.
+- **departemen** wajib diisi. Boleh kode (`SEKBEND`, `PSDM`, `SOSIAL`, `KASTRAD`, `PENDPRO`, `KESMA`, `MEDIKOM`, `INTERNA`, `EXTERNA`, `LITBANG`) atau nama (`Sekbend`, `Sosial`, dst — tidak peka huruf besar/kecil). Pisahkan dengan koma bila satu jadwal berlaku untuk beberapa departemen.
+- Baris tanpa departemen **dilewati**, jadi tidak ada lagi jadwal “berlaku untuk semua departemen”. Website hanya menampilkan jadwal yang departemennya termasuk 2 pilihan peserta.
+- **tanggal** opsional (boleh kosong). Format `YYYY-MM-DD` atau tanggal Google Sheets.
+- **waktu** wajib, contoh `12.00-12.40`. Ditampilkan sebagai `Sab, 12 Des 2026 • 12.00-12.40 WIB`.
+- **kuota** opsional (default 0 → dianggap penuh).
+- **link__zoom** opsional; link `meet.google.com` tampil sebagai tombol Google Meet, link `zoom.us` tampil sebagai tombol Zoom.
+- **terisi** = jumlah kursi terpakai. `Sisa kuota = kuota − terisi` (atau jumlah pendaftar website bila lebih besar). Saat peserta menyimpan pendaftaran, kolom `terisi` otomatis bertambah 1; bila sel `terisi` berisi formula, nilai dibiarkan dihitung formula tersebut.
+- Jangan mengubah nama header. Sheet **Slot** lama tidak dipakai lagi; bila sudah yakin, jalankan fungsi `hapusSheetSlotLama` dari editor Apps Script untuk menghapusnya.
+- Backend menolak pendaftaran bila jadwal yang dipilih tidak cocok dengan departemen peserta.
 
 ## 4. Isi sheet Kelulusan
 
@@ -76,7 +78,11 @@ Buka di browser:
 https://script.google.com/macros/s/AKfycby61a9l8O6AvFOkX7AmNvI9riM1mtvUBH0Vk8PhNMpsOA3_JffGyTQ-ITD4D-RAXOldrg/exec?action=getSlots
 ```
 
-Harus mengembalikan JSON `{"ok":true,"slots":[...]}` berisi 4 slot, bukan `slots:[]`.
+Harus mengembalikan JSON `{"ok":true,"slots":[...]}` berisi jadwal dari sheet `Jadwal_Wawancara` (bukan `slots:[]`), masing-masing dengan `departments` terisi, contoh:
+
+```json
+{"id":"JW-KASTRAD-20261212-12001240","label":"Sab, 12 Des 2026 • 12.00-12.40 WIB","quotaLeft":5,"gmeetUrl":"https://meet.google.com/...","zoomUrl":"","departments":["kastrad"]}
+```
 
 Cek kelulusan (ganti NIM dengan yang ada di sheet Kelulusan):
 

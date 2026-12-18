@@ -175,36 +175,9 @@ const APP_CONFIG = {
     }
   ],
 
-  INTERVIEW_SLOTS: [
-    {
-      id: 'SLOT-01',
-      label: 'Sesi 1 • 08.00 – 08.20 WIB',
-      quotaLeft: 3,
-      gmeetUrl: 'https://meet.google.com/ganti-link-sesi-1',
-      zoomUrl: 'https://zoom.us/j/ganti-link-sesi-1'
-    },
-    {
-      id: 'SLOT-02',
-      label: 'Sesi 2 • 08.20 – 08.40 WIB',
-      quotaLeft: 3,
-      gmeetUrl: 'https://meet.google.com/ganti-link-sesi-2',
-      zoomUrl: 'https://zoom.us/j/ganti-link-sesi-2'
-    },
-    {
-      id: 'SLOT-03',
-      label: 'Sesi 3 • 08.40 – 09.00 WIB',
-      quotaLeft: 2,
-      gmeetUrl: 'https://meet.google.com/ganti-link-sesi-3',
-      zoomUrl: 'https://zoom.us/j/ganti-link-sesi-3'
-    },
-    {
-      id: 'SLOT-04',
-      label: 'Sesi 4 • 09.00 – 09.20 WIB',
-      quotaLeft: 3,
-      gmeetUrl: 'https://meet.google.com/ganti-link-sesi-4',
-      zoomUrl: 'https://zoom.us/j/ganti-link-sesi-4'
-    }
-  ],
+  // Jadwal wawancara resmi selalu diambil dari sheet "Jadwal_Wawancara"
+  // lewat backend (action=getSlots). Tidak ada jadwal contoh/umum di sini.
+  INTERVIEW_SLOTS: [],
 
   KADEP_SPEECHES: {
     SEKBEND: {

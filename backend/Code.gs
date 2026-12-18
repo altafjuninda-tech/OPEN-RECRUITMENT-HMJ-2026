@@ -3,12 +3,12 @@
  * Apps Script — kompatibel dengan frontend assets/js/app.js
  *
  * Sheet yang dipakai:
- * - Pendaftaran : data pendaftar (kolom lama dipertahankan, kolom baru ditambahkan otomatis)
- * - Slot        : Slot ID | Label | Kuota | Link Google Meet | Link Zoom
- * - Kelulusan   : NIM | Nama | Status | Departemen | Ucapan Teks |
- *                 Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF
+ * - Pendaftaran       : data pendaftar (kolom lama dipertahankan, kolom baru ditambahkan otomatis)
+ * - Jadwal_Wawancara  : departemen | tanggal | waktu | kuota | link__zoom | terisi
+ * - Kelulusan         : NIM | Nama | Status | Departemen | Ucapan Teks |
+ *                       Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF
  *
- * Sheet lama "Jadwal_Wawancara" dan "Booking_Wawancara" tidak diubah/dihapus.
+ * Sheet "Slot" tidak dipakai lagi. Sheet lama "Booking_Wawancara" tidak diubah/dihapus.
  */
 
 const CONFIG = {
@@ -19,7 +19,7 @@ const CONFIG = {
     photo: 'Pas Foto 3x4'
   },
   SHEET_REGISTRATION: 'Pendaftaran',
-  SHEET_SLOTS: 'Slot',
+  SHEET_INTERVIEW: 'Jadwal_Wawancara',
   SHEET_GRADUATION: 'Kelulusan'
 };
 
@@ -29,19 +29,26 @@ const REG_HEADERS = [
   'status_berkas', 'status_kelulusan'
 ];
 
-const SLOT_HEADERS = ['Slot ID', 'Label', 'Kuota', 'Link Google Meet', 'Link Zoom', 'Departemen'];
-
 const GRAD_HEADERS = [
   'NIM', 'Nama', 'Status', 'Departemen', 'Ucapan Teks',
   'Link Ucapan PDF', 'Link Ucapan GDocs', 'Link Surat Penerimaan PDF'
 ];
 
-const DEFAULT_SLOTS = [
-  ['SLOT-01', 'Sesi 1 • 08.00 – 08.20 WIB', 3, '', '', ''],
-  ['SLOT-02', 'Sesi 2 • 08.20 – 08.40 WIB', 3, '', '', ''],
-  ['SLOT-03', 'Sesi 3 • 08.40 – 09.00 WIB', 2, '', '', ''],
-  ['SLOT-04', 'Sesi 4 • 09.00 – 09.20 WIB', 3, '', '', '']
-];
+const DEPT_DISPLAY_NAMES = {
+  SEKBEND: 'Sekbend',
+  PSDM: 'PSDM',
+  SOSIAL: 'Sosial',
+  KASTRAD: 'Kastrad',
+  PENDPRO: 'Pendpro',
+  KESMA: 'Kesma',
+  MEDIKOM: 'Medikom',
+  INTERNA: 'Interna',
+  EXTERNA: 'Externa',
+  LITBANG: 'Litbang'
+};
+
+const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const HARI_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 const FINAL_STATUSES = ['LULUS', 'DITERIMA', 'TIDAK LULUS', 'TIDAK DITERIMA', 'DITOLAK', 'GAGAL'];
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -84,9 +91,20 @@ function doPost(e) {
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   getRegistrationSheet_(ss);
-  getSlotSheet_(ss);
   getGraduationSheet_(ss);
-  return 'Setup selesai: sheet Pendaftaran, Slot, dan Kelulusan siap.';
+  return 'Setup selesai: sheet Pendaftaran dan Kelulusan siap. Jadwal wawancara dibaca dari sheet Jadwal_Wawancara.';
+}
+
+/**
+ * Opsional. Jalankan manual dari editor Apps Script bila sheet "Slot" lama
+ * sudah tidak diperlukan lagi. Tidak dijalankan otomatis.
+ */
+function hapusSheetSlotLama() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Slot');
+  if (!sheet) return 'Sheet "Slot" tidak ada.';
+  ss.deleteSheet(sheet);
+  return 'Sheet "Slot" dihapus. Jadwal wawancara kini hanya dari sheet Jadwal_Wawancara.';
 }
 
 /* ============================ REGISTRATION ============================ */
@@ -179,6 +197,13 @@ function saveRegistration(body) {
       sheet.appendRow(rowValues);
     }
 
+    // Catat pemakaian jadwal di kolom "terisi" (dilewati bila sel berisi formula).
+    const previousSlotId = String(existing.slot_id || '').trim().toUpperCase();
+    if (previousSlotId !== slotId) {
+      if (previousSlotId) adjustInterviewFilled_(ss, previousSlotId, -1);
+      adjustInterviewFilled_(ss, slotId, 1);
+    }
+
     return {
       nim,
       files: {
@@ -244,40 +269,118 @@ function getOrCreateSubfolder(parentFolder, folderName) {
   return parentFolder.createFolder(folderName);
 }
 
-/* ============================ SLOTS ============================ */
+/* ============================ JADWAL WAWANCARA ============================ */
+/**
+ * Sumber tunggal jadwal wawancara: sheet "Jadwal_Wawancara".
+ * Kolom yang dibaca (urutan bebas, nama header tidak peka huruf besar/spasi):
+ *   departemen | tanggal | waktu | kuota | link__zoom | terisi
+ *
+ * Setiap baris WAJIB punya departemen. Baris tanpa departemen dilewati,
+ * sehingga tidak ada lagi jadwal "berlaku untuk semua departemen".
+ */
+
+function getInterviewColumns_(sheet) {
+  return {
+    dept: findColumn_(sheet, ['departemen', 'department', 'dept']),
+    date: findColumn_(sheet, ['tanggal', 'date', 'hari']),
+    time: findColumn_(sheet, ['waktu', 'jam', 'time']),
+    quota: findColumn_(sheet, ['kuota', 'quota']),
+    link: findColumn_(sheet, ['link__zoom', 'link zoom', 'link meet', 'link google meet', 'link', 'tautan']),
+    filled: findColumn_(sheet, ['terisi', 'sudah terisi', 'booked', 'used'])
+  };
+}
+
+function readInterviewSlots_(ss) {
+  const sheet = ss.getSheetByName(CONFIG.SHEET_INTERVIEW);
+  if (!sheet || sheet.getLastRow() < 2) return { sheet, cols: null, slots: [] };
+
+  const cols = getInterviewColumns_(sheet);
+  if (cols.dept === -1 || cols.time === -1) return { sheet, cols, slots: [] };
+
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const regCounts = countRegistrationsBySlot_(ss);
+  const byId = {};
+  const order = [];
+
+  rows.forEach((row, i) => {
+    const deptTokens = parseSlotDepartments_(cols.dept >= 0 ? row[cols.dept] : '');
+    if (!deptTokens.length) return;
+
+    const timeText = String((cols.time >= 0 ? row[cols.time] : '') || '').trim();
+    if (!timeText) return;
+
+    const dateInfo = formatInterviewDate_(cols.date >= 0 ? row[cols.date] : '');
+    const id = buildInterviewSlotId_(deptTokens, dateInfo.key, timeText);
+    const quota = Math.max(0, Number((cols.quota >= 0 ? row[cols.quota] : 0) || 0));
+    const filledSheet = Math.max(0, Number((cols.filled >= 0 ? row[cols.filled] : 0) || 0));
+    const link = String((cols.link >= 0 ? row[cols.link] : '') || '').trim();
+
+    if (byId[id]) {
+      // Baris ganda dengan departemen/tanggal/waktu sama digabung kuotanya.
+      byId[id].quota += quota;
+      byId[id].filled += filledSheet;
+      return;
+    }
+
+    byId[id] = {
+      id,
+      label: [dateInfo.text, /wib/i.test(timeText) ? timeText : `${timeText} WIB`]
+        .filter(Boolean)
+        .join(' • '),
+      quota,
+      filled: filledSheet,
+      link,
+      departments: deptTokens,
+      rowIndex: i + 2
+    };
+    order.push(id);
+  });
+
+  const slots = order.map((id) => {
+    const s = byId[id];
+    // "terisi" dari sheet dianggap data panitia; pendaftar dari website dihitung
+    // dari sheet Pendaftaran. Ambil yang terbesar agar tidak overbook.
+    const used = Math.max(s.filled, regCounts[id.toUpperCase()] || 0);
+    return Object.assign({}, s, { quotaLeft: Math.max(0, s.quota - used) });
+  });
+
+  return { sheet, cols, slots };
+}
 
 function getSlotsList() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = getSlotSheet_(ss);
-  const headers = getHeaderMap_(sheet);
-  const rows = sheet.getLastRow() > 1
-    ? sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues()
-    : [];
+  const { slots } = readInterviewSlots_(ss);
 
-  const usedBySlot = countRegistrationsBySlot_(ss);
-  const slots = [];
-
-  rows.forEach((row) => {
-    const id = String(row[headers['slot id']] || '').trim();
-    if (!id) return;
-
-    const quota = Number(row[headers['kuota']] || 0);
-    const used = usedBySlot[id.toUpperCase()] || 0;
-    const quotaLeft = Math.max(0, quota - used);
-
-    slots.push({
-      id,
-      label: String(row[headers['label']] || '').trim(),
-      quotaLeft,
-      gmeetUrl: String(row[headers['link google meet']] || '').trim(),
-      zoomUrl: String(row[headers['link zoom']] || '').trim(),
-      departments: parseSlotDepartments_(
-        headers['departemen'] !== undefined ? row[headers['departemen']] : ''
-      )
-    });
+  return slots.map((s) => {
+    const isZoom = /zoom\./i.test(s.link);
+    return {
+      id: s.id,
+      label: s.label,
+      quotaLeft: s.quotaLeft,
+      gmeetUrl: isZoom ? '' : s.link,
+      zoomUrl: isZoom ? s.link : '',
+      departments: s.departments
+    };
   });
+}
 
-  return slots;
+/**
+ * Menyesuaikan kolom "terisi" saat peserta menyimpan/mengganti jadwal.
+ * Bila sel berisi formula, dibiarkan agar formula yang menghitung sendiri.
+ */
+function adjustInterviewFilled_(ss, slotId, delta) {
+  if (!slotId || !delta) return;
+  const { sheet, cols, slots } = readInterviewSlots_(ss);
+  if (!sheet || !cols || cols.filled === -1) return;
+
+  const slot = slots.filter((s) => s.id === String(slotId).trim().toUpperCase())[0];
+  if (!slot) return;
+
+  const cell = sheet.getRange(slot.rowIndex, cols.filled + 1);
+  if (String(cell.getFormula() || '').trim()) return;
+
+  const current = Number(cell.getValue()) || 0;
+  cell.setValue(Math.max(0, current + delta));
 }
 
 /* ============================ SLOT ↔ DEPARTEMEN ============================ */
@@ -297,11 +400,39 @@ function slotMatchesDepartments_(slot, deptIds) {
   const tokens = (slot && Array.isArray(slot.departments) ? slot.departments : [])
     .map(normalizeDeptToken_)
     .filter(Boolean);
-  // Slot tanpa kolom Departemen = berlaku umum untuk semua departemen.
-  if (!tokens.length) return true;
   const selected = (Array.isArray(deptIds) ? deptIds : []).map(normalizeDeptToken_).filter(Boolean);
-  if (!selected.length) return false;
+  if (!tokens.length || !selected.length) return false;
   return tokens.some((t) => selected.indexOf(t) !== -1);
+}
+
+function buildInterviewSlotId_(deptTokens, dateKey, timeText) {
+  const deptPart = deptTokens.map(normalizeDeptToken_).join('+') || 'UMUM';
+  const timePart = String(timeText || '').replace(/[^0-9]/g, '');
+  return `JW-${deptPart}-${dateKey}-${timePart}`;
+}
+
+function formatInterviewDate_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return dateInfoFromDate_(value);
+
+  const raw = String(value || '').trim();
+  if (!raw) return { key: 'TANPA-TANGGAL', text: '' };
+
+  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) {
+    return dateInfoFromDate_(new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+  }
+
+  const parsed = new Date(raw);
+  if (!isNaN(parsed.getTime())) return dateInfoFromDate_(parsed);
+
+  return { key: raw.toUpperCase().replace(/[^0-9A-Z]/g, ''), text: raw };
+}
+
+function dateInfoFromDate_(d) {
+  return {
+    key: Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyyMMdd'),
+    text: `${HARI_ID[d.getDay()]}, ${d.getDate()} ${BULAN_ID[d.getMonth()]} ${d.getFullYear()}`
+  };
 }
 
 function countRegistrationsBySlot_(ss) {
@@ -409,18 +540,6 @@ function getRegistrationSheet_(ss) {
   return sheet;
 }
 
-function getSlotSheet_(ss) {
-  let sheet = ss.getSheetByName(CONFIG.SHEET_SLOTS);
-  if (!sheet) {
-    sheet = ss.insertSheet(CONFIG.SHEET_SLOTS);
-  }
-  ensureHeaders_(sheet, SLOT_HEADERS);
-  if (sheet.getLastRow() < 2) {
-    sheet.getRange(2, 1, DEFAULT_SLOTS.length, SLOT_HEADERS.length).setValues(DEFAULT_SLOTS);
-  }
-  return sheet;
-}
-
 function getGraduationSheet_(ss) {
   let sheet = ss.getSheetByName(CONFIG.SHEET_GRADUATION);
   if (!sheet) {
@@ -428,6 +547,27 @@ function getGraduationSheet_(ss) {
   }
   ensureHeaders_(sheet, GRAD_HEADERS);
   return sheet;
+}
+
+/**
+ * Cari indeks kolom berdasarkan daftar nama alternatif.
+ * Pencocokan mengabaikan huruf besar/kecil, spasi, dan tanda baca,
+ * jadi "Link Zoom", "link__zoom", dan "LINK-ZOOM" dianggap sama.
+ */
+function findColumn_(sheet, aliases) {
+  const lastCol = sheet.getLastColumn();
+  if (!lastCol) return -1;
+
+  const header = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const wanted = aliases.map(normalizeHeaderKey_);
+  for (let i = 0; i < header.length; i++) {
+    if (wanted.indexOf(normalizeHeaderKey_(header[i])) !== -1) return i;
+  }
+  return -1;
+}
+
+function normalizeHeaderKey_(val) {
+  return String(val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 function ensureHeaders_(sheet, requiredHeaders) {

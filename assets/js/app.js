@@ -19,6 +19,7 @@ const state = {
   selectedDepts: [],
   selectedSlotId: '',
   slots: [],
+  slotsLoading: true,
   uploads: {
     ml: null,
     cv: null,
@@ -457,12 +458,15 @@ function loadSlotsFromCacheOrDefault() {
 
 async function syncSlotsFromBackend() {
   if (!APP_CONFIG.APPS_SCRIPT_URL || APP_CONFIG.APPS_SCRIPT_URL.includes('GANTI_DENGAN_DEPLOYMENT_ID_KAMU')) {
+    state.slotsLoading = false;
+    renderSlotsGrid();
     return;
   }
+  state.slotsLoading = true;
   try {
     const res = await fetch(`${APP_CONFIG.APPS_SCRIPT_URL}?action=getSlots`);
     const json = await res.json();
-    if (json && json.ok && Array.isArray(json.slots) && json.slots.length) {
+    if (json && json.ok && Array.isArray(json.slots)) {
       state.slots = json.slots;
       localStorage.setItem(STORAGE_KEYS.SLOTS, JSON.stringify(state.slots));
       ensureSelectedSlotStillValid(false);
@@ -471,6 +475,9 @@ async function syncSlotsFromBackend() {
     }
   } catch {
     // Tetap gunakan cache/default jika offline atau belum deploy
+  } finally {
+    state.slotsLoading = false;
+    renderSlotsGrid();
   }
 }
 
@@ -490,14 +497,18 @@ function getDepartmentLabelByToken(token) {
 
 function slotMatchesSelectedDepartments(slot) {
   const tokens = getSlotDepartmentTokens(slot);
-  // Slot tanpa kolom Departemen = berlaku umum untuk semua departemen.
+  // Slot tanpa info departemen = data lama; hanya dipakai bila tidak ada slot berdepartemen.
   if (!tokens.length) return true;
   const selected = state.selectedDepts.map(normalizeDeptToken);
   return tokens.some((t) => selected.indexOf(t) !== -1);
 }
 
 function getVisibleSlots() {
-  return state.slots.filter(slotMatchesSelectedDepartments);
+  const deptSpecific = state.slots.filter((s) => getSlotDepartmentTokens(s).length > 0);
+  // Semua jadwal resmi berasal dari sheet Jadwal_Wawancara dan selalu punya
+  // departemen. Slot tanpa departemen hanya dipertahankan untuk data cache lama.
+  if (deptSpecific.length) return deptSpecific.filter(slotMatchesSelectedDepartments);
+  return state.slots;
 }
 
 function ensureSelectedSlotStillValid(showNotice) {
@@ -516,24 +527,26 @@ function renderSlotsGrid() {
   if (!grid) return;
 
   const visibleSlots = getVisibleSlots();
-  const hasDeptSpecificSlots = state.slots.some((s) => getSlotDepartmentTokens(s).length > 0);
   const selectedDeptNames = state.selectedDepts
     .map((id) => (APP_CONFIG.DEPARTMENTS.find((d) => d.id === id) || {}).name || id);
 
   if (!visibleSlots.length) {
-    const msg = state.selectedDepts.length === 0
-      ? 'Pilih 2 departemen terlebih dahulu untuk menampilkan jadwal wawancara departemenmu.'
-      : `Belum ada jadwal wawancara untuk departemen yang dipilih (${selectedDeptNames.join(' & ')}). Hubungi panitia bila jadwal belum tersedia.`;
+    let msg;
+    if (state.slotsLoading && !state.slots.length) {
+      msg = 'Memuat jadwal wawancara dari panitia...';
+    } else if (!state.slots.length) {
+      msg = 'Jadwal wawancara belum tersedia. Silakan hubungi panitia.';
+    } else if (!state.selectedDepts.length) {
+      msg = 'Pilih 2 departemen terlebih dahulu untuk menampilkan jadwal wawancara departemenmu.';
+    } else {
+      msg = `Belum ada jadwal wawancara untuk departemen yang dipilih (${selectedDeptNames.join(' & ')}). Hubungi panitia bila jadwal belum tersedia.`;
+    }
     grid.innerHTML = `<p class="slot-empty-note">${escapeHtml(msg)}</p>`;
     updateMeetingPanelForSelectedSlot();
     return;
   }
 
-  const noteHtml = state.selectedDepts.length === 0 && hasDeptSpecificSlots
-    ? '<p class="slot-empty-note">Pilih 2 departemen di langkah 2 agar jadwal wawancara departemenmu muncul. Saat ini hanya jadwal umum yang ditampilkan.</p>'
-    : '';
-
-  grid.innerHTML = noteHtml + visibleSlots.map((slot) => {
+  grid.innerHTML = visibleSlots.map((slot) => {
     const isSelected = state.selectedSlotId === slot.id;
     const isFull = Number(slot.quotaLeft) <= 0 && !isSelected;
     const deptTokens = getSlotDepartmentTokens(slot);
