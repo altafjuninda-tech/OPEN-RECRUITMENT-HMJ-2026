@@ -34,16 +34,19 @@ Jika membuat deployment baru, copy URL `/exec` yang baru lalu ganti `APPS_SCRIPT
 
 Sheet **Slot** — kolom:
 
-| Slot ID | Label | Kuota | Link Google Meet | Link Zoom |
-|---|---|---|---|---|
-| SLOT-01 | Sesi 1 • 08.00 – 08.20 WIB | 3 | https://meet.google.com/... | |
-| SLOT-02 | Sesi 2 • 08.20 – 08.40 WIB | 3 | | |
-| SLOT-03 | Sesi 3 • 08.40 – 09.00 WIB | 2 | | |
-| SLOT-04 | Sesi 4 • 09.00 – 09.20 WIB | 3 | | |
+| Slot ID | Label | Kuota | Link Google Meet | Link Zoom | Departemen |
+|---|---|---|---|---|---|
+| SLOT-01 | Sesi 1 • 08.00 – 08.20 WIB | 3 | https://meet.google.com/... | | PSDM |
+| SLOT-02 | Sesi 2 • 08.20 – 08.40 WIB | 3 | | | PSDM, Sekbend |
+| SLOT-03 | Sesi 3 • 08.40 – 09.00 WIB | 2 | | | |
+| SLOT-04 | Sesi 4 • 09.00 – 09.20 WIB | 3 | | | Sosial |
 
 - `Sisa kuota` dihitung otomatis: **Kuota − jumlah pendaftar yang memilih slot itu**.
 - Jangan mengubah nama header.
 - Slot dengan kuota 0 otomatis dinonaktifkan di website.
+- **Departemen** (opsional, dipisah koma bila lebih dari satu): website hanya menampilkan slot yang departemennya termasuk 2 pilihan peserta. Boleh diisi kode (`SEKBEND`, `PSDM`, `SOSIAL`, `KASTRAD`, `PENDPRO`, `KESMA`, `MEDIKOM`, `INTERNA`, `EXTERNA`, `LITBANG`) atau nama departemen (`Sekbend`, `Sosial`, dst — tidak peka huruf besar/kecil).
+- Kosongkan kolom **Departemen** jika slot itu berlaku umum untuk semua departemen.
+- Backend menolak pendaftaran bila slot yang dipilih tidak cocok dengan departemen peserta.
 
 ## 4. Isi sheet Kelulusan
 

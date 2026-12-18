@@ -29,7 +29,7 @@ const REG_HEADERS = [
   'status_berkas', 'status_kelulusan'
 ];
 
-const SLOT_HEADERS = ['Slot ID', 'Label', 'Kuota', 'Link Google Meet', 'Link Zoom'];
+const SLOT_HEADERS = ['Slot ID', 'Label', 'Kuota', 'Link Google Meet', 'Link Zoom', 'Departemen'];
 
 const GRAD_HEADERS = [
   'NIM', 'Nama', 'Status', 'Departemen', 'Ucapan Teks',
@@ -37,10 +37,10 @@ const GRAD_HEADERS = [
 ];
 
 const DEFAULT_SLOTS = [
-  ['SLOT-01', 'Sesi 1 • 08.00 – 08.20 WIB', 3, '', ''],
-  ['SLOT-02', 'Sesi 2 • 08.20 – 08.40 WIB', 3, '', ''],
-  ['SLOT-03', 'Sesi 3 • 08.40 – 09.00 WIB', 2, '', ''],
-  ['SLOT-04', 'Sesi 4 • 09.00 – 09.20 WIB', 3, '', '']
+  ['SLOT-01', 'Sesi 1 • 08.00 – 08.20 WIB', 3, '', '', ''],
+  ['SLOT-02', 'Sesi 2 • 08.20 – 08.40 WIB', 3, '', '', ''],
+  ['SLOT-03', 'Sesi 3 • 08.40 – 09.00 WIB', 2, '', '', ''],
+  ['SLOT-04', 'Sesi 4 • 09.00 – 09.20 WIB', 3, '', '', '']
 ];
 
 const FINAL_STATUSES = ['LULUS', 'DITERIMA', 'TIDAK LULUS', 'TIDAK DITERIMA', 'DITOLAK', 'GAGAL'];
@@ -105,6 +105,10 @@ function saveRegistration(body) {
 
   const slot = getSlotsList().filter((s) => s.id.toUpperCase() === slotId)[0];
   if (!slot) throw new Error('Slot wawancara tidak ditemukan');
+  // Slot harus berlaku untuk salah satu departemen yang dipilih peserta.
+  if (!slotMatchesDepartments_(slot, depts)) {
+    throw new Error('Jadwal wawancara tidak tersedia untuk departemen yang dipilih');
+  }
   if (slot.quotaLeft <= 0 && !isSlotUsedByNim_(nim, slotId)) {
     throw new Error('Kuota slot wawancara sudah penuh');
   }
@@ -266,11 +270,38 @@ function getSlotsList() {
       label: String(row[headers['label']] || '').trim(),
       quotaLeft,
       gmeetUrl: String(row[headers['link google meet']] || '').trim(),
-      zoomUrl: String(row[headers['link zoom']] || '').trim()
+      zoomUrl: String(row[headers['link zoom']] || '').trim(),
+      departments: parseSlotDepartments_(
+        headers['departemen'] !== undefined ? row[headers['departemen']] : ''
+      )
     });
   });
 
   return slots;
+}
+
+/* ============================ SLOT ↔ DEPARTEMEN ============================ */
+
+function normalizeDeptToken_(val) {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function parseSlotDepartments_(raw) {
+  return String(raw || '')
+    .split(/[,;\/|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function slotMatchesDepartments_(slot, deptIds) {
+  const tokens = (slot && Array.isArray(slot.departments) ? slot.departments : [])
+    .map(normalizeDeptToken_)
+    .filter(Boolean);
+  // Slot tanpa kolom Departemen = berlaku umum untuk semua departemen.
+  if (!tokens.length) return true;
+  const selected = (Array.isArray(deptIds) ? deptIds : []).map(normalizeDeptToken_).filter(Boolean);
+  if (!selected.length) return false;
+  return tokens.some((t) => selected.indexOf(t) !== -1);
 }
 
 function countRegistrationsBySlot_(ss) {

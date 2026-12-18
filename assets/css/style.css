@@ -740,9 +740,30 @@ body {
   font-weight: 800;
 }
 
+.slot-dept {
+  display: block;
+  margin: 2px 0 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--dynamic-primary);
+}
+
 .slot-quota {
   font-size: 0.74rem;
   color: var(--text-muted);
+}
+
+.slot-empty-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: #fffbeb;
+  border: 1px dashed #fcd34d;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #92400e;
+  line-height: 1.5;
 }
 
 .meeting-panel {
