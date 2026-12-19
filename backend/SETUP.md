@@ -2,7 +2,7 @@
 
 Backend: `backend/Code.gs`  
 Spreadsheet: `1naXJs7KKJfKxJWYBGLI6sWgCJuVGsf0SRmRRrmspD2A`  
-Folder Drive: `170JoAfudlwSrvQpADCdefJFlpZFvti2o`
+Folder Drive: `1msN5nJ3frASkfW2WcIqo181wpSRFh1CJ`
 
 ## 1. Pasang kode di Apps Script
 
@@ -13,8 +13,10 @@ Folder Drive: `170JoAfudlwSrvQpADCdefJFlpZFvti2o`
 5. Setujui izin Google (Drive + Spreadsheet) saat diminta.
 
 `setupSheets` akan:
-- Menambahkan kolom `slot_id` dan `jadwal_wawancara` di sheet **Pendaftaran** (kolom lama tetap utuh).
+- Menambahkan kolom `slot_id`, `jadwal_wawancara`, `slot_id_1`, `jadwal_wawancara_1`, `slot_id_2`, dan `jadwal_wawancara_2` di sheet **Pendaftaran** (kolom lama tetap utuh).
 - Membuat sheet **Kelulusan** beserta header.
+- Membuat sheet **Pengaturan** dengan dropdown `tampilkan_pengumuman` (`YA` / `TIDAK`, default **`TIDAK`**) agar panitia bisa mengontrol kapan hasil kelulusan mulai tampil.
+- Menambahkan menu **Panel Panitia** di toolbar Google Sheets (refresh tab Spreadsheet setelah menyimpan script).
 - Tidak mengubah/menghapus sheet lama `Jadwal_Wawancara` dan `Booking_Wawancara`.
 - Tidak lagi membuat sheet **Slot** — jadwal wawancara sepenuhnya dibaca dari sheet **Jadwal_Wawancara**.
 
@@ -45,20 +47,29 @@ Satu-satunya sumber jadwal wawancara adalah sheet **Jadwal_Wawancara**. Kolom ya
 - **tanggal** opsional (boleh kosong). Format `YYYY-MM-DD` atau tanggal Google Sheets.
 - **waktu** wajib, contoh `12.00-12.40`. Ditampilkan sebagai `Sab, 12 Des 2026 • 12.00-12.40 WIB`.
 - **kuota** opsional (default 0 → dianggap penuh).
-- **link__zoom** opsional; link `meet.google.com` tampil sebagai tombol Google Meet, link `zoom.us` tampil sebagai tombol Zoom.
-- **terisi** = jumlah kursi terpakai. `Sisa kuota = kuota − terisi` (atau jumlah pendaftar website bila lebih besar). Saat peserta menyimpan pendaftaran, kolom `terisi` otomatis bertambah 1; bila sel `terisi` berisi formula, nilai dibiarkan dihitung formula tersebut.
-- Jangan mengubah nama header. Sheet **Slot** lama tidak dipakai lagi; bila sudah yakin, jalankan fungsi `hapusSheetSlotLama` dari editor Apps Script untuk menghapusnya.
-- Backend menolak pendaftaran bila jadwal yang dipilih tidak cocok dengan departemen peserta.
+- **link__zoom** / **link_meet** opsional (boleh 1 kolom gabungan maupun 2 kolom terpisah). Script juga membaca hyperlink (`Ctrl+K` / `=HYPERLINK`) dan link tanpa `https://`. Link `meet.google.com` tampil sebagai tombol Google Meet, link `zoom.us` tampil sebagai tombol Zoom.
+- Peserta wajib memilih **2 jadwal wawancara** berdasarkan 2 departemen pilihannya (masing-masing 1 untuk Pilihan 1 dan 1 untuk Pilihan 2).
+- **terisi** = jumlah kursi terpakai. `Sisa kuota = kuota − terisi` (atau jumlah pendaftar website bila lebih besar). Saat peserta menyimpan pendaftaran, kolom `terisi` otomatis bertambah 1 (dihitung unik per peserta agar tidak dobel bila kedua departemen memakai 1 baris jadwal yang sama); bila sel `terisi` berisi formula, nilai dibiarkan dihitung formula tersebut.
+- Jangan mengubah nama header. Sheet **Slot** lama tidak dipakai lagi dan aman dihapus (selama tidak ada rumus di sheet lain yang merujuk ke `Slot!`). Bisa juga jalankan fungsi `hapusSheetSlotLama` dari editor Apps Script.
+- Backend menolak pendaftaran bila salah satu jadwal yang dipilih tidak cocok dengan departemen peserta.
 
-## 4. Isi sheet Kelulusan
+## 4. Isi sheet Kelulusan & Kontrol Pengumuman (Pengaturan)
 
 Sheet **Kelulusan** — kolom:
 
 `NIM | Nama | Status | Departemen | Ucapan Teks | Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF`
 
 - **Status** harus final: `LULUS`, `DITERIMA`, `TIDAK LULUS`, `TIDAK DITERIMA`, `DITOLAK`, atau `GAGAL`.
+- **Kontrol rilis panitia (sheet `Pengaturan` atau menu `Panel Panitia`):**
+  - `tampilkan_pengumuman` = **`TIDAK`** (default): semua peserta akan melihat **"Belum Ada Hasil Kelulusan"** meskipun data di sheet **Kelulusan** sudah terisi.
+  - Ubah menjadi **`YA`** (atau klik **Panel Panitia → Buka Pengumuman Kelulusan (YA)**) saat panitia siap merilis hasil.
+  - Opsional: isi `pesan_belum_diumumkan` (teks khusus ke peserta) dan `jadwal_pengumuman` (mis. `25 Des 2026 pukul 19.00 WIB`).
+- **Tips Link PDF Drive (Ucapan PDF & Surat Penerimaan PDF):**
+  - Pastikan file di Drive **tidak dihapus/di-trash** dan akses berbagi diset ke **Anyone with the link → Viewer**.
+  - Paste URL lengkap `https://drive.google.com/file/d/.../view` (script kini juga mendukung hyperlink sel, rumus `=HYPERLINK`, link tanpa `https://`, serta Google Drive File ID).
+  - Nama header fleksibel (mengabaikan huruf besar/kecil, spasi, dan garis bawah `_`).
 - Selama status masih kosong/`Dalam Proses`, website menampilkan kartu **“Belum Ada Hasil Kelulusan”** (bukan kartu tidak lulus).
-- NIM yang belum tercantum di sheet **Kelulusan** juga ditampilkan sebagai **“Belum Ada Hasil Kelulusan”**, lengkap dengan info jumlah peserta yang hasilnya sudah terbit (`announced`).
+- NIM yang belum tercantum di sheet **Kelulusan** juga ditampilkan sebagai **“Belum Ada Hasil Kelulusan”**, lengkap dengan info jumlah peserta yang hasilnya sudah terbit (`announced`) setelah pengumuman dibuka.
 - Foto peserta diambil otomatis dari sheet **Pendaftaran** (kolom `link_pas_foto_3x4`).
 - Nama departemen harus sama dengan nama di `config.js` (contoh: `Sekbend`, `PSDM`, `Sosial`) agar ucapan Kadep bawaan ikut tampil.
 
@@ -75,7 +86,7 @@ Spreadsheet saat ini bisa dibuka **siapa saja yang punya link**, padahal berisi 
 Buka di browser:
 
 ```
-https://script.google.com/macros/s/AKfycby61a9l8O6AvFOkX7AmNvI9riM1mtvUBH0Vk8PhNMpsOA3_JffGyTQ-ITD4D-RAXOldrg/exec?action=getSlots
+https://script.google.com/macros/s/AKfycbzVcGrnKK1E793ZGO-QxPLhXNdvVxToLy24BADndX5PDxxy0om88QnmMaBhkgDLL_w1/exec?action=getSlots
 ```
 
 Harus mengembalikan JSON `{"ok":true,"slots":[...]}` berisi jadwal dari sheet `Jadwal_Wawancara` (bukan `slots:[]`), masing-masing dengan `departments` terisi, contoh:

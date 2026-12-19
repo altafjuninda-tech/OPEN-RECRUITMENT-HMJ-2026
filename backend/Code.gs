@@ -4,15 +4,16 @@
  *
  * Sheet yang dipakai:
  * - Pendaftaran       : data pendaftar (kolom lama dipertahankan, kolom baru ditambahkan otomatis)
- * - Jadwal_Wawancara  : departemen | tanggal | waktu | kuota | link__zoom | terisi
+ * - Jadwal_Wawancara  : departemen | tanggal | waktu | kuota | link__zoom | link_meet | terisi
  * - Kelulusan         : NIM | Nama | Status | Departemen | Ucapan Teks |
  *                       Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF
+ * - Pengaturan        : kontrol rilis pengumuman oleh panitia (tampilkan_pengumuman = YA / TIDAK)
  *
  * Sheet "Slot" tidak dipakai lagi. Sheet lama "Booking_Wawancara" tidak diubah/dihapus.
  */
 
 const CONFIG = {
-  ROOT_DRIVE_FOLDER_ID: '170JoAfudlwSrvQpADCdefJFlpZFvti2o',
+  ROOT_DRIVE_FOLDER_ID: '1msN5nJ3frASkfW2WcIqo181wpSRFh1CJ',
   SUBFOLDERS: {
     ml: 'Motivation Letter',
     cv: 'CV',
@@ -20,18 +21,41 @@ const CONFIG = {
   },
   SHEET_REGISTRATION: 'Pendaftaran',
   SHEET_INTERVIEW: 'Jadwal_Wawancara',
-  SHEET_GRADUATION: 'Kelulusan'
+  SHEET_GRADUATION: 'Kelulusan',
+  SHEET_SETTINGS: 'Pengaturan'
 };
 
 const REG_HEADERS = [
   'timestamp', 'nim', 'nama_lengkap', 'departemen_pilihan_1', 'departemen_pilihan_2',
-  'slot_id', 'jadwal_wawancara', 'link_motivation_letter', 'link_cv', 'link_pas_foto_3x4',
+  'slot_id', 'jadwal_wawancara',
+  'slot_id_1', 'jadwal_wawancara_1', 'slot_id_2', 'jadwal_wawancara_2',
+  'link_motivation_letter', 'link_cv', 'link_pas_foto_3x4',
   'status_berkas', 'status_kelulusan'
 ];
 
 const GRAD_HEADERS = [
   'NIM', 'Nama', 'Status', 'Departemen', 'Ucapan Teks',
   'Link Ucapan PDF', 'Link Ucapan GDocs', 'Link Surat Penerimaan PDF'
+];
+
+const SETTINGS_HEADERS = ['pengaturan', 'nilai', 'keterangan'];
+
+const DEFAULT_SETTINGS_ROWS = [
+  [
+    'tampilkan_pengumuman',
+    'TIDAK',
+    'Pilih YA untuk menampilkan hasil kelulusan di website, atau TIDAK untuk menahan pengumuman.'
+  ],
+  [
+    'pesan_belum_diumumkan',
+    '',
+    'Opsional: pesan khusus yang ditampilkan ke peserta saat pengumuman belum dibuka.'
+  ],
+  [
+    'jadwal_pengumuman',
+    '',
+    'Opsional: info tanggal/jam pengumuman, contoh: 25 Des 2026 pukul 19.00 WIB.'
+  ]
 ];
 
 const DEPT_DISPLAY_NAMES = {
@@ -53,6 +77,49 @@ const HARI_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const FINAL_STATUSES = ['LULUS', 'DITERIMA', 'TIDAK LULUS', 'TIDAK DITERIMA', 'DITOLAK', 'GAGAL'];
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
+/* ============================ MENU PANITIA DI SHEETS ============================ */
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('Panel Panitia')
+      .addItem('Buka Pengumuman Kelulusan (YA)', 'bukaPengumuman')
+      .addItem('Tutup / Tahan Pengumuman (TIDAK)', 'tutupPengumuman')
+      .addItem('Cek Status Pengumuman', 'cekStatusPengumuman')
+      .addSeparator()
+      .addItem('Setup / Perbarui Sheet', 'setupSheets')
+      .addToUi();
+  } catch (err) {
+    // Abaikan jika tidak dijalankan dari UI Spreadsheet.
+  }
+}
+
+function bukaPengumuman() {
+  setSettingValue_('tampilkan_pengumuman', 'YA');
+  notifyPanitia_('Pengumuman kelulusan sekarang DIBUKA (YA). Peserta sudah bisa mengecek hasil final.');
+}
+
+function tutupPengumuman() {
+  setSettingValue_('tampilkan_pengumuman', 'TIDAK');
+  notifyPanitia_('Pengumuman kelulusan sekarang DITUTUP (TIDAK). Peserta hanya melihat "Belum Ada Hasil Kelulusan".');
+}
+
+function cekStatusPengumuman() {
+  const settings = getAnnouncementSettings_(SpreadsheetApp.getActiveSpreadsheet());
+  const statusText = settings.isPublished ? 'DIBUKA (YA)' : 'DITUTUP / DITAHAN (TIDAK)';
+  const schedule = settings.scheduleText ? `\nJadwal info: ${settings.scheduleText}` : '';
+  notifyPanitia_(`Status pengumuman kelulusan saat ini: ${statusText}${schedule}`);
+}
+
+function notifyPanitia_(msg) {
+  try {
+    SpreadsheetApp.getUi().alert(msg);
+  } catch (err) {
+    // Abaikan bila dijalankan dari editor tanpa UI.
+  }
+  return msg;
+}
+
 /* ============================ ENTRY POINTS ============================ */
 
 function doGet(e) {
@@ -60,6 +127,9 @@ function doGet(e) {
   try {
     if (action === 'getSlots') {
       return jsonResponse({ ok: true, slots: getSlotsList() });
+    }
+    if (action === 'getSettings') {
+      return jsonResponse({ ok: true, settings: getPublicSettings_() });
     }
     if (action === 'checkGraduation') {
       const nim = normalizeNim(e.parameter.nim || '');
@@ -92,7 +162,8 @@ function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   getRegistrationSheet_(ss);
   getGraduationSheet_(ss);
-  return 'Setup selesai: sheet Pendaftaran dan Kelulusan siap. Jadwal wawancara dibaca dari sheet Jadwal_Wawancara.';
+  getSettingsSheet_(ss);
+  return 'Setup selesai: sheet Pendaftaran, Kelulusan, dan Pengaturan siap. Jadwal wawancara dibaca dari sheet Jadwal_Wawancara.';
 }
 
 /**
@@ -107,29 +178,175 @@ function hapusSheetSlotLama() {
   return 'Sheet "Slot" dihapus. Jadwal wawancara kini hanya dari sheet Jadwal_Wawancara.';
 }
 
+/* ============================ SETTINGS (RILIS PENGUMUMAN) ============================ */
+
+function getSettingsSheet_(ss) {
+  let sheet = ss.getSheetByName(CONFIG.SHEET_SETTINGS);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.SHEET_SETTINGS);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, SETTINGS_HEADERS.length).setValues([SETTINGS_HEADERS]);
+    sheet.getRange(2, 1, DEFAULT_SETTINGS_ROWS.length, SETTINGS_HEADERS.length).setValues(DEFAULT_SETTINGS_ROWS);
+    applyPublishDropdown_(sheet, 2);
+    return sheet;
+  }
+
+  ensureHeaders_(sheet, SETTINGS_HEADERS);
+  const existingKeys = readSettingsRowsMap_(sheet);
+  DEFAULT_SETTINGS_ROWS.forEach((defRow) => {
+    const key = normalizeHeaderKey_(defRow[0]);
+    if (!existingKeys[key]) {
+      sheet.appendRow(defRow);
+      if (key === normalizeHeaderKey_('tampilkan_pengumuman')) {
+        applyPublishDropdown_(sheet, sheet.getLastRow());
+      }
+    } else if (key === normalizeHeaderKey_('tampilkan_pengumuman')) {
+      applyPublishDropdown_(sheet, existingKeys[key].rowIndex);
+    }
+  });
+  return sheet;
+}
+
+function applyPublishDropdown_(sheet, rowIndex) {
+  try {
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(['YA', 'TIDAK'], true)
+      .setAllowInvalid(true)
+      .setHelpText('Pilih YA untuk membuka pengumuman kelulusan, atau TIDAK untuk menutupnya.')
+      .build();
+    sheet.getRange(rowIndex, 2).setDataValidation(rule);
+  } catch (err) {
+    // Abaikan bila gagal menerapkan validasi.
+  }
+}
+
+function readSettingsRowsMap_(sheet) {
+  const map = {};
+  if (!sheet || sheet.getLastRow() < 2) return map;
+  const cols = {
+    key: findColumn_(sheet, ['pengaturan', 'key', 'setting', 'nama']),
+    val: findColumn_(sheet, ['nilai', 'value', 'status', 'isi'])
+  };
+  if (cols.key === -1 || cols.val === -1) return map;
+
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  rows.forEach((row, i) => {
+    const norm = normalizeHeaderKey_(row[cols.key]);
+    if (!norm) return;
+    map[norm] = {
+      rowIndex: i + 2,
+      colVal: cols.val + 1,
+      value: String(row[cols.val] === undefined || row[cols.val] === null ? '' : row[cols.val]).trim()
+    };
+  });
+  return map;
+}
+
+function setSettingValue_(settingKey, value) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = getSettingsSheet_(ss);
+  const map = readSettingsRowsMap_(sheet);
+  const norm = normalizeHeaderKey_(settingKey);
+  if (map[norm]) {
+    sheet.getRange(map[norm].rowIndex, map[norm].colVal).setValue(value);
+  } else {
+    sheet.appendRow([settingKey, value, '']);
+  }
+}
+
+function parseBooleanSetting_(raw) {
+  const norm = String(raw || '').trim().toUpperCase();
+  if (!norm) return false;
+  return ['YA', 'Y', 'YES', 'TRUE', '1', 'BUKA', 'DIBUKA', 'AKTIF', 'ON', 'PUBLISH', 'PUBLISHED', 'TAMPIL', 'TAMPILKAN'].indexOf(norm) !== -1;
+}
+
+function getAnnouncementSettings_(ss) {
+  const sheet = getSettingsSheet_(ss);
+  const map = readSettingsRowsMap_(sheet);
+  const pubItem = map[normalizeHeaderKey_('tampilkan_pengumuman')];
+  const msgItem = map[normalizeHeaderKey_('pesan_belum_diumumkan')];
+  const schedItem = map[normalizeHeaderKey_('jadwal_pengumuman')];
+
+  return {
+    isPublished: pubItem ? parseBooleanSetting_(pubItem.value) : false,
+    rawPublishValue: pubItem ? pubItem.value : 'TIDAK',
+    message: msgItem ? msgItem.value : '',
+    scheduleText: schedItem ? schedItem.value : ''
+  };
+}
+
+function getPublicSettings_() {
+  const settings = getAnnouncementSettings_(SpreadsheetApp.getActiveSpreadsheet());
+  return {
+    published: settings.isPublished,
+    message: settings.isPublished ? '' : settings.message,
+    scheduleText: settings.scheduleText
+  };
+}
+
 /* ============================ REGISTRATION ============================ */
 
 function saveRegistration(body) {
   const nim = normalizeNim(body.nim);
   const nama = String(body.nama || '').trim();
-  const depts = Array.isArray(body.departments) ? body.departments.map(String) : [];
-  const slotId = String(body.slotId || '').trim().toUpperCase();
-  const slotLabel = String(body.slotLabel || '').trim();
+  const depts = Array.isArray(body.departments) ? body.departments.map((d) => String(d || '').trim()).filter(Boolean) : [];
+
+  // Dukung format baru: 2 jadwal wawancara (masing-masing 1 per departemen pilihan).
+  // Tetap terima format lama (slotId tunggal) bila request datang dari cache frontend lama.
+  const rawSlotIds = Array.isArray(body.slotIds)
+    ? body.slotIds.map((s) => String(s || '').trim().toUpperCase())
+    : [];
+  const rawSlotLabels = Array.isArray(body.slotLabels)
+    ? body.slotLabels.map((s) => String(s || '').trim())
+    : [];
+
+  const legacySlotId = String(body.slotId || '').trim().toUpperCase();
+  const legacySlotLabel = String(body.slotLabel || '').trim();
+
+  const slotIds = rawSlotIds.length
+    ? rawSlotIds.filter(Boolean)
+    : (legacySlotId ? [legacySlotId] : []);
 
   if (!nim) throw new Error('NIM wajib diisi');
   if (!nama) throw new Error('Nama wajib diisi');
-  if (!depts.length) throw new Error('Pilih minimal satu departemen');
-  if (!slotId) throw new Error('Pilih jadwal wawancara');
+  if (depts.length < 2) throw new Error('Pilih 2 departemen terlebih dahulu');
+  if (rawSlotIds.length) {
+    if (rawSlotIds.length < 2 || !rawSlotIds[0] || !rawSlotIds[1]) {
+      throw new Error('Pilih 2 jadwal wawancara (masing-masing 1 untuk Departemen Pilihan 1 dan Pilihan 2)');
+    }
+  } else if (!slotIds.length) {
+    throw new Error('Pilih jadwal wawancara terlebih dahulu');
+  }
 
-  const slot = getSlotsList().filter((s) => s.id.toUpperCase() === slotId)[0];
-  if (!slot) throw new Error('Slot wawancara tidak ditemukan');
-  // Slot harus berlaku untuk salah satu departemen yang dipilih peserta.
-  if (!slotMatchesDepartments_(slot, depts)) {
-    throw new Error('Jadwal wawancara tidak tersedia untuk departemen yang dipilih');
-  }
-  if (slot.quotaLeft <= 0 && !isSlotUsedByNim_(nim, slotId)) {
-    throw new Error('Kuota slot wawancara sudah penuh');
-  }
+  const allSlots = getSlotsList();
+  const findSlot = (id) => allSlots.filter((s) => s.id.toUpperCase() === id)[0] || null;
+  const resolvedSlots = slotIds.map((id, idx) => {
+    const slot = findSlot(id);
+    if (!slot) throw new Error(`Slot wawancara pilihan ${idx + 1} tidak ditemukan`);
+    if (rawSlotIds.length >= 2 && depts[idx]) {
+      if (!slotMatchesDepartments_(slot, [depts[idx]])) {
+        throw new Error(`Jadwal wawancara ${idx + 1} tidak tersedia untuk departemen ${depts[idx]}`);
+      }
+    } else if (!slotMatchesDepartments_(slot, depts)) {
+      throw new Error('Jadwal wawancara tidak tersedia untuk departemen yang dipilih');
+    }
+    return slot;
+  });
+
+  const existingUsedSlots = getSlotsUsedByNim_(nim);
+  const uniqueRequested = [];
+  resolvedSlots.forEach((slot) => {
+    const up = slot.id.toUpperCase();
+    if (uniqueRequested.indexOf(up) === -1) uniqueRequested.push(up);
+  });
+
+  uniqueRequested.forEach((upId) => {
+    const slot = findSlot(upId);
+    if (slot && slot.quotaLeft <= 0 && existingUsedSlots.indexOf(upId) === -1) {
+      throw new Error(`Kuota slot wawancara "${slot.label}" sudah penuh`);
+    }
+  });
 
   // Kewajiban unggah berkas: simpan ditolak bila salah satu berkas belum ada.
   const files = body.files || {};
@@ -165,11 +382,20 @@ function saveRegistration(body) {
       for (let i = 0; i < rows.length; i++) {
         if (normalizeNim(rows[i][nimCol]) === nim) {
           existingRow = i + 2;
-          existing = rowToObject_(sheet, rows[i]);
+          existing = rowToObject_(sheet, rows[i], headers);
           break;
         }
       }
     }
+
+    const slot1 = resolvedSlots[0];
+    const slot2 = resolvedSlots[1] || null;
+    const label1 = rawSlotLabels[0] || (slot1 ? slot1.label : legacySlotLabel);
+    const label2 = rawSlotLabels[1] || (slot2 ? slot2.label : '');
+    const combinedIds = slot2 ? `${slot1.id}, ${slot2.id}` : slot1.id;
+    const combinedLabels = slot2
+      ? `[${getDeptDisplayName_(depts[0])}] ${label1} | [${getDeptDisplayName_(depts[1])}] ${label2}`
+      : label1;
 
     const record = Object.assign({}, existing, {
       timestamp: new Date(),
@@ -177,8 +403,12 @@ function saveRegistration(body) {
       nama_lengkap: nama,
       departemen_pilihan_1: depts[0] || '',
       departemen_pilihan_2: depts[1] || '',
-      slot_id: slotId,
-      jadwal_wawancara: slotLabel || slot.label,
+      slot_id: combinedIds,
+      jadwal_wawancara: combinedLabels,
+      slot_id_1: slot1 ? slot1.id : '',
+      jadwal_wawancara_1: label1,
+      slot_id_2: slot2 ? slot2.id : '',
+      jadwal_wawancara_2: label2,
       link_motivation_letter: mlUrl || existing.link_motivation_letter || '',
       link_cv: cvUrl || existing.link_cv || '',
       link_pas_foto_3x4: photoUrl || existing.link_pas_foto_3x4 || '',
@@ -197,15 +427,19 @@ function saveRegistration(body) {
       sheet.appendRow(rowValues);
     }
 
-    // Catat pemakaian jadwal di kolom "terisi" (dilewati bila sel berisi formula).
-    const previousSlotId = String(existing.slot_id || '').trim().toUpperCase();
-    if (previousSlotId !== slotId) {
-      if (previousSlotId) adjustInterviewFilled_(ss, previousSlotId, -1);
-      adjustInterviewFilled_(ss, slotId, 1);
-    }
+    // Catat pemakaian jadwal di kolom "terisi" secara unik per peserta (dilewati bila sel berisi formula).
+    const previousUnique = extractSlotIdsFromRegRow_(existing);
+    const nextUnique = uniqueRequested;
+    previousUnique.forEach((oldId) => {
+      if (nextUnique.indexOf(oldId) === -1) adjustInterviewFilled_(ss, oldId, -1);
+    });
+    nextUnique.forEach((newId) => {
+      if (previousUnique.indexOf(newId) === -1) adjustInterviewFilled_(ss, newId, 1);
+    });
 
     return {
       nim,
+      slotIds: slot2 ? [slot1.id, slot2.id] : [slot1.id],
       files: {
         mlUrl: record.link_motivation_letter,
         cvUrl: record.link_cv,
@@ -218,19 +452,42 @@ function saveRegistration(body) {
   }
 }
 
-function isSlotUsedByNim_(nim, slotId) {
+function extractSlotIdsFromRegRow_(row) {
+  if (!row) return [];
+  const raw = [];
+  if (row.slot_id_1) raw.push(row.slot_id_1);
+  if (row.slot_id_2) raw.push(row.slot_id_2);
+  if (!raw.length && row.slot_id) {
+    String(row.slot_id).split(/[,;|]+/).forEach((part) => {
+      if (part && part.trim()) raw.push(part);
+    });
+  }
+  const unique = [];
+  raw.forEach((val) => {
+    const id = String(val || '').trim().toUpperCase();
+    if (id && unique.indexOf(id) === -1) unique.push(id);
+  });
+  return unique;
+}
+
+function getSlotsUsedByNim_(nim) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(CONFIG.SHEET_REGISTRATION);
-  if (!sheet || sheet.getLastRow() < 2) return false;
+  if (!sheet || sheet.getLastRow() < 2) return [];
   const headers = getHeaderMap_(sheet);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
   for (let i = 0; i < rows.length; i++) {
     const row = rowToObject_(sheet, rows[i], headers);
-    if (normalizeNim(row.nim) === nim && String(row.slot_id || '').toUpperCase() === slotId.toUpperCase()) {
-      return true;
+    if (normalizeNim(row.nim) === nim) {
+      return extractSlotIdsFromRegRow_(row);
     }
   }
-  return false;
+  return [];
+}
+
+function getDeptDisplayName_(deptId) {
+  const key = normalizeDeptToken_(deptId);
+  return DEPT_DISPLAY_NAMES[key] || String(deptId || '').trim();
 }
 
 /* ============================ DRIVE UPLOAD ============================ */
@@ -272,11 +529,8 @@ function getOrCreateSubfolder(parentFolder, folderName) {
 /* ============================ JADWAL WAWANCARA ============================ */
 /**
  * Sumber tunggal jadwal wawancara: sheet "Jadwal_Wawancara".
- * Kolom yang dibaca (urutan bebas, nama header tidak peka huruf besar/spasi):
- *   departemen | tanggal | waktu | kuota | link__zoom | terisi
- *
- * Setiap baris WAJIB punya departemen. Baris tanpa departemen dilewati,
- * sehingga tidak ada lagi jadwal "berlaku untuk semua departemen".
+ * Mendukung satu maupun dua kolom link (mis. link__zoom + link_meet, atau 1 kolom link).
+ * Juga membaca hyperlink (rich text / rumus =HYPERLINK) dan link tanpa https://.
  */
 
 function getInterviewColumns_(sheet) {
@@ -285,9 +539,27 @@ function getInterviewColumns_(sheet) {
     date: findColumn_(sheet, ['tanggal', 'date', 'hari']),
     time: findColumn_(sheet, ['waktu', 'jam', 'time']),
     quota: findColumn_(sheet, ['kuota', 'quota']),
-    link: findColumn_(sheet, ['link__zoom', 'link zoom', 'link meet', 'link google meet', 'link', 'tautan']),
-    filled: findColumn_(sheet, ['terisi', 'sudah terisi', 'booked', 'used'])
+    filled: findColumn_(sheet, ['terisi', 'sudah terisi', 'booked', 'used']),
+    gmeetCols: findColumnsContaining_(sheet, ['gmeet', 'googlemeet', 'meet']),
+    zoomCols: findColumnsContaining_(sheet, ['zoom']),
+    linkCols: findColumnsContaining_(sheet, ['link', 'tautan', 'url'])
   };
+}
+
+function findColumnsContaining_(sheet, keywords) {
+  const lastCol = sheet.getLastColumn();
+  if (!lastCol) return [];
+  const header = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const wanted = keywords.map(normalizeHeaderKey_);
+  const matches = [];
+  for (let i = 0; i < header.length; i++) {
+    const key = normalizeHeaderKey_(header[i]);
+    if (!key) continue;
+    if (wanted.some((w) => key.indexOf(w) !== -1)) {
+      matches.push(i);
+    }
+  }
+  return matches;
 }
 
 function readInterviewSlots_(ss) {
@@ -297,7 +569,13 @@ function readInterviewSlots_(ss) {
   const cols = getInterviewColumns_(sheet);
   if (cols.dept === -1 || cols.time === -1) return { sheet, cols, slots: [] };
 
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const numRows = sheet.getLastRow() - 1;
+  const numCols = sheet.getLastColumn();
+  const dataRange = sheet.getRange(2, 1, numRows, numCols);
+  const rows = dataRange.getValues();
+  const richRows = safeGetRichTextValues_(dataRange);
+  const formulaRows = safeGetFormulas_(dataRange);
+
   const regCounts = countRegistrationsBySlot_(ss);
   const byId = {};
   const order = [];
@@ -313,12 +591,14 @@ function readInterviewSlots_(ss) {
     const id = buildInterviewSlotId_(deptTokens, dateInfo.key, timeText);
     const quota = Math.max(0, Number((cols.quota >= 0 ? row[cols.quota] : 0) || 0));
     const filledSheet = Math.max(0, Number((cols.filled >= 0 ? row[cols.filled] : 0) || 0));
-    const link = String((cols.link >= 0 ? row[cols.link] : '') || '').trim();
+    const links = extractMeetingLinksFromRow_(row, richRows ? richRows[i] : null, formulaRows ? formulaRows[i] : null, cols);
 
     if (byId[id]) {
       // Baris ganda dengan departemen/tanggal/waktu sama digabung kuotanya.
       byId[id].quota += quota;
       byId[id].filled += filledSheet;
+      if (!byId[id].gmeetUrl && links.gmeetUrl) byId[id].gmeetUrl = links.gmeetUrl;
+      if (!byId[id].zoomUrl && links.zoomUrl) byId[id].zoomUrl = links.zoomUrl;
       return;
     }
 
@@ -329,7 +609,8 @@ function readInterviewSlots_(ss) {
         .join(' • '),
       quota,
       filled: filledSheet,
-      link,
+      gmeetUrl: links.gmeetUrl,
+      zoomUrl: links.zoomUrl,
       departments: deptTokens,
       rowIndex: i + 2
     };
@@ -338,8 +619,6 @@ function readInterviewSlots_(ss) {
 
   const slots = order.map((id) => {
     const s = byId[id];
-    // "terisi" dari sheet dianggap data panitia; pendaftar dari website dihitung
-    // dari sheet Pendaftaran. Ambil yang terbesar agar tidak overbook.
     const used = Math.max(s.filled, regCounts[id.toUpperCase()] || 0);
     return Object.assign({}, s, { quotaLeft: Math.max(0, s.quota - used) });
   });
@@ -347,21 +626,55 @@ function readInterviewSlots_(ss) {
   return { sheet, cols, slots };
 }
 
+function extractMeetingLinksFromRow_(row, richRow, formulaRow, cols) {
+  let gmeetUrl = '';
+  let zoomUrl = '';
+
+  const checked = {};
+  const collectCol = (colIdx, hint) => {
+    if (colIdx < 0 || checked[colIdx]) return;
+    checked[colIdx] = true;
+    const urls = extractAllUrlsFromCell_(
+      row[colIdx],
+      richRow ? richRow[colIdx] : null,
+      formulaRow ? formulaRow[colIdx] : ''
+    );
+    urls.forEach((u) => {
+      if (/zoom\./i.test(u) || /zoomgov\.com/i.test(u)) {
+        if (!zoomUrl) zoomUrl = u;
+      } else if (/meet\.google\.com/i.test(u) || /g\.co\/meet/i.test(u)) {
+        if (!gmeetUrl) gmeetUrl = u;
+      } else if (hint === 'zoom') {
+        if (!zoomUrl) zoomUrl = u;
+      } else if (hint === 'meet') {
+        if (!gmeetUrl) gmeetUrl = u;
+      } else if (!gmeetUrl) {
+        gmeetUrl = u;
+      } else if (!zoomUrl) {
+        zoomUrl = u;
+      }
+    });
+  };
+
+  (cols.gmeetCols || []).forEach((c) => collectCol(c, 'meet'));
+  (cols.zoomCols || []).forEach((c) => collectCol(c, 'zoom'));
+  (cols.linkCols || []).forEach((c) => collectCol(c, 'generic'));
+
+  return { gmeetUrl, zoomUrl };
+}
+
 function getSlotsList() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const { slots } = readInterviewSlots_(ss);
 
-  return slots.map((s) => {
-    const isZoom = /zoom\./i.test(s.link);
-    return {
-      id: s.id,
-      label: s.label,
-      quotaLeft: s.quotaLeft,
-      gmeetUrl: isZoom ? '' : s.link,
-      zoomUrl: isZoom ? s.link : '',
-      departments: s.departments
-    };
-  });
+  return slots.map((s) => ({
+    id: s.id,
+    label: s.label,
+    quotaLeft: s.quotaLeft,
+    gmeetUrl: s.gmeetUrl || '',
+    zoomUrl: s.zoomUrl || '',
+    departments: s.departments
+  }));
 }
 
 /**
@@ -417,7 +730,8 @@ function formatInterviewDate_(value) {
   const raw = String(value || '').trim();
   if (!raw) return { key: 'TANPA-TANGGAL', text: '' };
 
-  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  // Terima juga typo tanda hubung ganda seperti "2026--12-12".
+  const iso = raw.match(/^(\d{4})-+(\d{1,2})-+(\d{1,2})$/);
   if (iso) {
     return dateInfoFromDate_(new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
   }
@@ -441,28 +755,47 @@ function countRegistrationsBySlot_(ss) {
   if (!sheet || sheet.getLastRow() < 2) return counts;
 
   const headers = getHeaderMap_(sheet);
-  const slotCol = headers['slot_id'];
-  if (slotCol === undefined) return counts;
+  if (headers['slot_id'] === undefined && headers['slot_id_1'] === undefined && headers['slot_id_2'] === undefined) {
+    return counts;
+  }
 
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  rows.forEach((row) => {
-    const id = String(row[slotCol] || '').trim().toUpperCase();
-    if (id) counts[id] = (counts[id] || 0) + 1;
+  rows.forEach((rawRow) => {
+    const obj = rowToObject_(sheet, rawRow, headers);
+    const ids = extractSlotIdsFromRegRow_(obj);
+    ids.forEach((id) => {
+      counts[id] = (counts[id] || 0) + 1;
+    });
   });
   return counts;
 }
 
 /* ============================ GRADUATION ============================ */
 
-function countFinalGraduations_(sheet) {
+function getGraduationColumns_(sheet) {
+  return {
+    nim: findColumn_(sheet, ['nim']),
+    nama: findColumn_(sheet, ['nama', 'nama lengkap']),
+    status: findColumn_(sheet, ['status', 'status kelulusan', 'hasil', 'keterangan']),
+    departemen: findColumn_(sheet, ['departemen', 'department', 'dept', 'departemen diterima']),
+    ucapanTeks: findColumn_(sheet, ['ucapan teks', 'ucapan', 'pesan', 'pesan teks', 'ucapan kadep']),
+    ucapanPdf: findColumn_(sheet, ['link ucapan pdf', 'ucapan pdf', 'file ucapan pdf', 'pdf ucapan', 'link pdf ucapan']),
+    ucapanGdocs: findColumn_(sheet, ['link ucapan gdocs', 'link ucapan docs', 'ucapan gdocs', 'ucapan google docs', 'link google docs']),
+    suratPdf: findColumn_(sheet, [
+      'link surat penerimaan pdf', 'link surat penerimaan', 'surat penerimaan pdf',
+      'surat penerimaan', 'link surat pdf', 'surat pdf', 'link surat'
+    ])
+  };
+}
+
+function countFinalGraduations_(sheet, cols) {
   if (!sheet || sheet.getLastRow() < 2) return 0;
-  const headers = getHeaderMap_(sheet);
-  const statusCol = headers['status'];
-  if (statusCol === undefined) return 0;
+  const colMap = cols || getGraduationColumns_(sheet);
+  if (colMap.status === -1) return 0;
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
   let total = 0;
   for (let i = 0; i < rows.length; i++) {
-    const status = String(rows[i][statusCol] || '').trim().toUpperCase();
+    const status = String(rows[i][colMap.status] || '').trim().toUpperCase();
     if (status && FINAL_STATUSES.indexOf(status) !== -1) total++;
   }
   return total;
@@ -470,63 +803,206 @@ function countFinalGraduations_(sheet) {
 
 function findGraduationByNim(nim) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const settings = getAnnouncementSettings_(ss);
+
+  // Jika panitia belum membuka pengumuman, tahan semua hasil (jangan bocorkan jumlah lulus/data).
+  if (!settings.isPublished) {
+    return {
+      found: false,
+      pending: true,
+      published: false,
+      announced: 0,
+      message: settings.message,
+      scheduleText: settings.scheduleText
+    };
+  }
+
   const sheet = getGraduationSheet_(ss);
-  const announced = countFinalGraduations_(sheet);
+  const cols = getGraduationColumns_(sheet);
+  const announced = countFinalGraduations_(sheet, cols);
 
-  if (sheet.getLastRow() < 2) return { found: false, pending: true, announced: 0 };
+  if (sheet.getLastRow() < 2 || cols.nim === -1) {
+    return { found: false, pending: true, published: true, announced: 0, scheduleText: settings.scheduleText };
+  }
 
-  const headers = getHeaderMap_(sheet);
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const dataRange = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn());
+  const rows = dataRange.getValues();
+  const richRows = safeGetRichTextValues_(dataRange);
+  const formulaRows = safeGetFormulas_(dataRange);
+
+  const readCellUrl = (rowIdx, colIdx) => {
+    if (colIdx < 0) return '';
+    return extractSingleUrlFromCell_(
+      rows[rowIdx][colIdx],
+      richRows ? richRows[rowIdx][colIdx] : null,
+      formulaRows ? formulaRows[rowIdx][colIdx] : '',
+      true
+    );
+  };
 
   for (let i = 0; i < rows.length; i++) {
-    const row = rowToObject_(sheet, rows[i], headers);
-    if (normalizeNim(row.nim) !== nim) continue;
+    if (normalizeNim(rows[i][cols.nim]) !== nim) continue;
 
-    const status = String(row.status || '').trim();
-    // Jangan tampilkan hasil sebelum panitia menetapkan status final
+    const status = cols.status >= 0 ? String(rows[i][cols.status] || '').trim() : '';
     if (FINAL_STATUSES.indexOf(status.toUpperCase()) === -1) {
-      return { found: false, pending: true, announced };
+      return { found: false, pending: true, published: true, announced, scheduleText: settings.scheduleText };
     }
 
     return {
       found: true,
+      published: true,
       announced,
       data: {
         nim,
-        nama: String(row.nama || '').trim(),
+        nama: cols.nama >= 0 ? String(rows[i][cols.nama] || '').trim() : '',
         status,
-        departemen: String(row.departemen || '').trim(),
-        ucapanTeks: String(row['ucapan teks'] || '').trim(),
-        ucapanPdfUrl: String(row['link ucapan pdf'] || '').trim(),
-        ucapanGdocsUrl: String(row['link ucapan gdocs'] || '').trim(),
-        suratPdfUrl: String(row['link surat penerimaan pdf'] || '').trim(),
+        departemen: cols.departemen >= 0 ? String(rows[i][cols.departemen] || '').trim() : '',
+        ucapanTeks: cols.ucapanTeks >= 0 ? String(rows[i][cols.ucapanTeks] || '').trim() : '',
+        ucapanPdfUrl: readCellUrl(i, cols.ucapanPdf),
+        ucapanGdocsUrl: readCellUrl(i, cols.ucapanGdocs),
+        suratPdfUrl: readCellUrl(i, cols.suratPdf),
         photoUrl: findRegisteredPhotoByNim_(ss, nim)
       }
     };
   }
 
   // NIM belum tercantum di rekap: artinya hasil kelulusannya belum ada.
-  return { found: false, pending: true, announced };
+  return { found: false, pending: true, published: true, announced, scheduleText: settings.scheduleText };
 }
 
 function findRegisteredPhotoByNim_(ss, nim) {
   const regSheet = ss.getSheetByName(CONFIG.SHEET_REGISTRATION);
   if (!regSheet || regSheet.getLastRow() < 2) return '';
 
-  const headers = getHeaderMap_(regSheet);
-  const nimCol = headers['nim'];
-  const photoCol = headers['link_pas_foto_3x4'];
-  if (nimCol === undefined || photoCol === undefined) return '';
+  const nimCol = findColumn_(regSheet, ['nim']);
+  const photoCol = findColumn_(regSheet, ['link_pas_foto_3x4', 'pas foto', 'foto']);
+  if (nimCol === -1 || photoCol === -1) return '';
 
-  const rows = regSheet.getRange(2, 1, regSheet.getLastRow() - 1, regSheet.getLastColumn()).getValues();
+  const dataRange = regSheet.getRange(2, 1, regSheet.getLastRow() - 1, regSheet.getLastColumn());
+  const rows = dataRange.getValues();
+  const richRows = safeGetRichTextValues_(dataRange);
+  const formulaRows = safeGetFormulas_(dataRange);
+
   for (let i = 0; i < rows.length; i++) {
     if (normalizeNim(rows[i][nimCol]) === nim) {
-      const url = String(rows[i][photoCol] || '').trim();
+      const url = extractSingleUrlFromCell_(
+        rows[i][photoCol],
+        richRows ? richRows[i][photoCol] : null,
+        formulaRows ? formulaRows[i][photoCol] : '',
+        true
+      );
       const match = url.match(/[-\w]{25,}/);
       return match ? `https://drive.google.com/thumbnail?id=${match[0]}&sz=w1200` : url;
     }
   }
   return '';
+}
+
+/* ============================ URL HELPERS ============================ */
+
+function safeGetRichTextValues_(range) {
+  try {
+    return range.getRichTextValues();
+  } catch (err) {
+    return null;
+  }
+}
+
+function safeGetFormulas_(range) {
+  try {
+    return range.getFormulas();
+  } catch (err) {
+    return null;
+  }
+}
+
+function normalizeExternalUrl_(raw, allowBareDriveId) {
+  let clean = String(raw || '').trim();
+  if (!clean) return '';
+
+  // Hapus pembungkus tanda kutip/kurung sudut yang tidak sengaja ikut ter-paste.
+  clean = clean.replace(/^[<>"']+|[<>"']+$/g, '').trim();
+  if (!clean) return '';
+  if (/^javascript:/i.test(clean)) return '';
+
+  if (/^https?:\/\//i.test(clean)) {
+    return clean;
+  }
+
+  // URL web tanpa skema https:// (contoh: drive.google.com/..., meet.google.com/..., us02web.zoom.us/...)
+  if (/^(www\.|drive\.google\.com|docs\.google\.com|meet\.google\.com|g\.co\/meet|([a-z0-9-]+\.)*zoom\.us|([a-z0-9-]+\.)*zoomgov\.com|bit\.ly|s\.id|tinyurl\.com|linktr\.ee)/i.test(clean)) {
+    return `https://${clean}`;
+  }
+
+  // Jika hanya berupa Google Drive File ID mentah (tanpa spasi, minimal 25 karakter)
+  if (allowBareDriveId && /^[A-Za-z0-9_-]{25,80}$/.test(clean) && /[0-9_-]/.test(clean)) {
+    return `https://drive.google.com/file/d/${clean}/view`;
+  }
+
+  return '';
+}
+
+function extractUrlsFromText_(rawText, allowBareDriveId) {
+  const text = String(rawText || '').trim();
+  if (!text) return [];
+
+  const found = [];
+  const pushUnique = (u) => {
+    if (u && found.indexOf(u) === -1) found.push(u);
+  };
+
+  // Cari semua URL lengkap http/https
+  const httpMatches = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+  httpMatches.forEach((m) => pushUnique(normalizeExternalUrl_(m.replace(/[),.;]+$/, ''), false)));
+
+  // Cari URL populer tanpa skema https://
+  const bareMatches = text.match(/(?:www\.|drive\.google\.com|docs\.google\.com|meet\.google\.com|g\.co\/meet|(?:[a-z0-9-]+\.)*zoom\.us|(?:[a-z0-9-]+\.)*zoomgov\.com|bit\.ly|s\.id|tinyurl\.com)\/[^\s<>"']+/gi) || [];
+  bareMatches.forEach((m) => pushUnique(normalizeExternalUrl_(m.replace(/[),.;]+$/, ''), false)));
+
+  if (!found.length) {
+    pushUnique(normalizeExternalUrl_(text, allowBareDriveId));
+  }
+  return found;
+}
+
+function extractAllUrlsFromCell_(rawVal, richTextVal, formulaVal, allowBareDriveId) {
+  const urls = [];
+  const pushUnique = (u) => {
+    if (u && urls.indexOf(u) === -1) urls.push(u);
+  };
+
+  // 1) Link dari rich text hyperlink Google Sheets (seluruh sel maupun sebagian teks).
+  if (richTextVal) {
+    try {
+      const wholeLink = richTextVal.getLinkUrl();
+      if (wholeLink) pushUnique(normalizeExternalUrl_(wholeLink, allowBareDriveId));
+      const runs = richTextVal.getRuns ? richTextVal.getRuns() : [];
+      runs.forEach((run) => {
+        const runLink = run.getLinkUrl ? run.getLinkUrl() : '';
+        if (runLink) pushUnique(normalizeExternalUrl_(runLink, allowBareDriveId));
+      });
+    } catch (err) {
+      // Abaikan jika sel bukan rich text.
+    }
+  }
+
+  // 2) Link dari rumus =HYPERLINK("url", "label")
+  if (formulaVal && /hyperlink/i.test(formulaVal)) {
+    const match = String(formulaVal).match(/hyperlink\(\s*["']([^"']+)["']/i);
+    if (match && match[1]) {
+      pushUnique(normalizeExternalUrl_(match[1], allowBareDriveId));
+    }
+  }
+
+  // 3) Link mentah di dalam teks sel
+  extractUrlsFromText_(rawVal, allowBareDriveId).forEach(pushUnique);
+
+  return urls;
+}
+
+function extractSingleUrlFromCell_(rawVal, richTextVal, formulaVal, allowBareDriveId) {
+  const all = extractAllUrlsFromCell_(rawVal, richTextVal, formulaVal, allowBareDriveId);
+  return all.length ? all[0] : '';
 }
 
 /* ============================ SHEET HELPERS ============================ */

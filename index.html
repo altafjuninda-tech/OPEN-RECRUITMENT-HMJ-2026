@@ -103,30 +103,19 @@
             </div>
           </div>
 
-          <!-- Ringkasan Jadwal Wawancara + Opsi Link GMeet / Zoom -->
+          <!-- Ringkasan Jadwal Wawancara (2 Jadwal: 1 per Departemen Pilihan) + Link GMeet / Zoom -->
           <div class="tsel-card interview-summary-card">
             <div class="card-top-row">
               <div>
                 <span class="mini-label">JADWAL WAWANCARA</span>
-                <h3 class="card-heading">Sesi Wawancara & Tautan Ruang Rapat</h3>
+                <h3 class="card-heading">2 Sesi Wawancara & Tautan Ruang Rapat</h3>
               </div>
               <span id="summary-slot-badge" class="chip-soft">-</span>
             </div>
 
-            <p id="summary-slot-detail" class="card-subtext">Belum memilih slot wawancara.</p>
+            <p id="summary-slot-detail" class="card-subtext">Belum memilih jadwal wawancara.</p>
 
-            <div id="meeting-links-box" class="meeting-links-grid">
-              <a id="link-gmeet-btn" href="#" target="_blank" rel="noopener noreferrer" class="meeting-link-card gmeet disabled-link">
-                <span class="meeting-platform">Google Meet</span>
-                <strong id="link-gmeet-label">Menunggu link dari panitia</strong>
-                <small>Klik untuk bergabung saat jadwal tiba</small>
-              </a>
-              <a id="link-zoom-btn" href="#" target="_blank" rel="noopener noreferrer" class="meeting-link-card zoom disabled-link">
-                <span class="meeting-platform">Zoom Meeting</span>
-                <strong id="link-zoom-label">Menunggu link dari panitia</strong>
-                <small>Klik untuk bergabung saat jadwal tiba</small>
-              </a>
-            </div>
+            <div id="summary-interviews-list" class="summary-interviews-grid"></div>
           </div>
 
           <!-- Pilihan Departemen & Informasi Berkas -->
@@ -217,34 +206,17 @@
             <div id="departments-grid" class="departments-grid-3"></div>
           </div>
 
-          <!-- Langkah 3: Jadwal Wawancara & Link GMeet / Zoom -->
+          <!-- Langkah 3: 2 Jadwal Wawancara (Masing-masing 1 per Departemen) & Link GMeet / Zoom -->
           <div class="tsel-card">
             <div class="step-header">
               <span class="step-num">3</span>
               <div>
-                <h3>Jadwal Wawancara & Ruang Rapat (GMeet / Zoom)</h3>
-                <p>Jadwal yang tampil hanya untuk departemen yang kamu pilih. Pilih slot yang tersedia; tautan Google Meet / Zoom yang disiapkan panitia akan langsung tampil di bawah.</p>
+                <h3>Jadwal Wawancara & Ruang Rapat (Pilih 2 Jadwal)</h3>
+                <p>Pilih <strong>2 jadwal wawancara</strong> berdasarkan 2 departemen yang kamu pilih — masing-masing <strong>1 jadwal untuk Pilihan 1</strong> dan <strong>1 jadwal untuk Pilihan 2</strong>. Tautan Google Meet / Zoom yang disiapkan panitia akan langsung tampil pada setiap departemen.</p>
               </div>
             </div>
 
-            <div id="slots-grid" class="slots-grid"></div>
-
-            <div id="selected-slot-meeting-panel" class="meeting-panel">
-              <div class="meeting-panel-head">
-                <strong>Tautan Wawancara Terkait Jadwal</strong>
-                <span class="mini-tag">Diisi Panitia</span>
-              </div>
-              <div class="meeting-links-compact">
-                <div class="meeting-item">
-                  <span>Google Meet:</span>
-                  <a id="form-gmeet-link" href="#" target="_blank" rel="noopener noreferrer" class="doc-link disabled-link">Belum tersedia</a>
-                </div>
-                <div class="meeting-item">
-                  <span>Zoom:</span>
-                  <a id="form-zoom-link" href="#" target="_blank" rel="noopener noreferrer" class="doc-link disabled-link">Belum tersedia</a>
-                </div>
-              </div>
-            </div>
+            <div id="slots-by-dept-container" class="slots-by-dept-stack"></div>
           </div>
 
           <!-- Langkah 4: Upload Berkas ke Google Drive -->
