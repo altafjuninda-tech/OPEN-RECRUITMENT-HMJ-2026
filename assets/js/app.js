@@ -1227,9 +1227,50 @@ function ulangiCekKelulusan() {
   if (form) form.requestSubmit();
 }
 
+function findMatchedDepartment(rawDept) {
+  const raw = String(rawDept || '').trim();
+  const norm = normalizeDeptToken(raw);
+  if (!norm) return null;
+
+  const exact = APP_CONFIG.DEPARTMENTS.find(
+    (d) => normalizeDeptToken(d.id) === norm || normalizeDeptToken(d.name) === norm
+  );
+  if (exact) return exact;
+
+  if (norm === 'SEKBEN' || norm.includes('SEKRETARISBENDAHARA')) {
+    return APP_CONFIG.DEPARTMENTS.find((d) => d.id === 'SEKBEND') || null;
+  }
+
+  return APP_CONFIG.DEPARTMENTS.find((d) => {
+    const idRe = new RegExp(`(^|[^A-Z0-9])${normalizeDeptToken(d.id)}([^A-Z0-9]|$)`);
+    const upper = raw.toUpperCase();
+    return idRe.test(upper) || (d.id === 'SEKBEND' && /(^|[^A-Z0-9])SEKBEN([^A-Z0-9]|$)/.test(upper));
+  }) || null;
+}
+
+function formatDepartmentDisplayName(rawDept, matchedDept) {
+  const raw = String(rawDept || '').trim();
+  if (!raw) return '';
+  if (matchedDept) return matchedDept.name;
+
+  // Fallback: singkatan murni tetap kapital semua, akronim/kata lain kapital di huruf pertama.
+  const pureAbbreviations = new Set(['PSDM', 'PH', 'BPH', 'HMJ', 'KBMK', 'IT', 'PR', 'HRD', 'SOP', 'LPJ']);
+  return raw
+    .split(/\s+/)
+    .map((word) => {
+      const upper = word.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (pureAbbreviations.has(upper)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
 function renderGraduationResult(rec) {
   const statusUpper = String(rec.status || '').toUpperCase();
   const isPassed = statusUpper === 'LULUS' || statusUpper === 'DITERIMA';
+
+  const matchedDept = findMatchedDepartment(rec.deptId || rec.departemen);
+  const deptDisplay = formatDepartmentDisplayName(rec.departemen, matchedDept);
 
   const card = document.getElementById('graduation-result-card');
   const header = document.getElementById('grad-header');
@@ -1245,14 +1286,14 @@ function renderGraduationResult(rec) {
   headline.textContent = isPassed
     ? 'Selamat! Kamu Diterima Sebagai PH HMJ KBMK Unsoed 2027'
     : 'Terima Kasih Atas Semangat & Perjuanganmu di Open Recruitment';
-  subheadline.textContent = `Kabinet Resonansi Juang 2027/2028 • ${rec.departemen || '-'}`;
+  subheadline.textContent = `Kabinet Resonansi Juang 2027/2028 • ${deptDisplay || '-'}`;
 
   document.getElementById('grad-name').textContent = rec.nama || '-';
   document.getElementById('grad-nim').textContent = `NIM: ${normalizeNim(rec.nim)}`;
   document.getElementById('grad-dept-label').textContent = isPassed ? 'Departemen Diterima:' : 'Status Seleksi:';
-  document.getElementById('grad-dept').textContent = isPassed ? (rec.departemen || '-') : 'Mohon maaf Anda belum diterima pada periode ini';
+  document.getElementById('grad-dept').textContent = isPassed ? (deptDisplay || '-') : 'Mohon maaf Anda belum diterima pada periode ini';
   document.getElementById('grad-greeting-text').textContent = isPassed
-    ? `Selamat atas amanah barumu bersama ${rec.departemen || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
+    ? `Selamat atas amanah barumu bersama ${deptDisplay || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
     : 'Setiap langkah dan proses yang telah kamu jalani adalah bagian dari perjalanan bertumbuh. Tetap berkarya untuk KBMK Unsoed!';
 
   const photoEl = document.getElementById('grad-photo');
@@ -1260,14 +1301,10 @@ function renderGraduationResult(rec) {
   photoEl.src = rec.photoUrl || localProfile?.photoPreview || 'assets/img/dept-psdm.jpg';
   photoEl.classList.remove('is-blurred');
 
-  const deptKey = String(rec.deptId || rec.departemen || '').toUpperCase();
-  const matchedDept = APP_CONFIG.DEPARTMENTS.find(
-    (d) => d.id.toUpperCase() === deptKey || d.name.toUpperCase() === deptKey
-  );
   const fallbackSpeech = matchedDept ? APP_CONFIG.KADEP_SPEECHES[matchedDept.id] : null;
 
   document.getElementById('kadep-title').textContent = isPassed
-    ? `Ucapan Kepala Departemen ${matchedDept ? matchedDept.name : (rec.departemen || '')}`
+    ? `Ucapan Kepala Departemen ${deptDisplay}`
     : 'Pesan & Apresiasi Panitia';
 
   const speechText = rec.ucapanTeks || (isPassed && fallbackSpeech ? fallbackSpeech.text : '');
