@@ -64,7 +64,16 @@ Sheet **Kelulusan** — kolom:
   - `tampilkan_pengumuman` = **`TIDAK`** (default): semua peserta akan melihat **"Belum Ada Hasil Kelulusan"** meskipun data di sheet **Kelulusan** sudah terisi.
   - Ubah menjadi **`YA`** (atau klik **Panel Panitia → Buka Pengumuman Kelulusan (YA)**) saat panitia siap merilis hasil.
   - Opsional: isi `pesan_belum_diumumkan` (teks khusus ke peserta) dan `jadwal_pengumuman` (mis. `25 Des 2026 pukul 19.00 WIB`).
-- **Tips Link PDF Drive (Ucapan PDF & Surat Penerimaan PDF):**
+- **Mode otomatis dari Google Drive (tanpa perlu paste link ke sheet):**
+  - `setupSheets()` otomatis membuat folder di dalam Drive utama (`1msN5nJ3frASkfW2WcIqo181wpSRFh1CJ`):
+    - `Kelulusan/Ucapan Pesan`
+    - `Kelulusan/Surat Resmi Kelulusan`
+  - **Surat Resmi Kelulusan**: cukup upload file PDF dengan nama mengandung **NIM** (contoh: `G1A025110_Surat_Penerimaan.pdf`).
+  - **Ucapan Pesan**: mendukung file **per NIM** (contoh: `G1A025110_Ucapan.pdf`, prioritas 1) atau **per departemen** (contoh: `PSDM_Ucapan.pdf`, Google Docs `Kastrad`, prioritas 2 — cukup 1 file untuk semua anggota departemen itu).
+  - Saat peserta `LULUS` mengecek hasil, script otomatis mengatur izin file menjadi **Anyone with the link → Viewer**.
+  - Jika Anda baru upload file dan ingin langsung terlihat tanpa menunggu cache 5 menit, klik **Panel Panitia → Refresh Daftar File Drive Kelulusan**.
+  - Bila kolom link di sheet `Kelulusan` tetap diisi manual, link manual tetap diprioritaskan.
+- **Tips jika tetap paste Link PDF manual:**
   - Pastikan file di Drive **tidak dihapus/di-trash** dan akses berbagi diset ke **Anyone with the link → Viewer**.
   - Paste URL lengkap `https://drive.google.com/file/d/.../view` (script kini juga mendukung hyperlink sel, rumus `=HYPERLINK`, link tanpa `https://`, serta Google Drive File ID).
   - Nama header fleksibel (mengabaikan huruf besar/kecil, spasi, dan garis bawah `_`).

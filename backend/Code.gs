@@ -22,7 +22,14 @@ const CONFIG = {
   SHEET_REGISTRATION: 'Pendaftaran',
   SHEET_INTERVIEW: 'Jadwal_Wawancara',
   SHEET_GRADUATION: 'Kelulusan',
-  SHEET_SETTINGS: 'Pengaturan'
+  SHEET_SETTINGS: 'Pengaturan',
+  GRADUATION_FOLDER: 'Kelulusan',
+  GRADUATION_SUBFOLDERS: {
+    ucapan: 'Ucapan Pesan',
+    surat: 'Surat Resmi Kelulusan'
+  },
+  DRIVE_CACHE_KEY_PREFIX: 'RJ_GRAD_DRIVE_INDEX_V1_',
+  DRIVE_CACHE_TTL_SEC: 300
 };
 
 const REG_HEADERS = [
@@ -87,6 +94,9 @@ function onOpen() {
       .addItem('Tutup / Tahan Pengumuman (TIDAK)', 'tutupPengumuman')
       .addItem('Cek Status Pengumuman', 'cekStatusPengumuman')
       .addSeparator()
+      .addItem('Buat Folder Kelulusan Drive', 'setupGraduationFolders')
+      .addItem('Refresh Daftar File Drive Kelulusan', 'refreshGraduationDriveCache')
+      .addSeparator()
       .addItem('Setup / Perbarui Sheet', 'setupSheets')
       .addToUi();
   } catch (err) {
@@ -131,6 +141,9 @@ function doGet(e) {
     if (action === 'getSettings') {
       return jsonResponse({ ok: true, settings: getPublicSettings_() });
     }
+    if (action === 'checkDriveFolders') {
+      return jsonResponse({ ok: true, ...getGraduationDriveStatus_() });
+    }
     if (action === 'checkGraduation') {
       const nim = normalizeNim(e.parameter.nim || '');
       if (!nim) return jsonResponse({ ok: false, error: 'NIM wajib diisi' });
@@ -163,7 +176,22 @@ function setupSheets() {
   getRegistrationSheet_(ss);
   getGraduationSheet_(ss);
   getSettingsSheet_(ss);
-  return 'Setup selesai: sheet Pendaftaran, Kelulusan, dan Pengaturan siap. Jadwal wawancara dibaca dari sheet Jadwal_Wawancara.';
+  ensureGraduationFolders_();
+  return 'Setup selesai: sheet Pendaftaran, Kelulusan, Pengaturan, serta folder Drive Kelulusan (Ucapan Pesan & Surat Resmi Kelulusan) siap.';
+}
+
+function setupGraduationFolders() {
+  const info = ensureGraduationFolders_();
+  const msg = `Folder Drive siap di dalam folder utama:\n- ${info.rootName}/${CONFIG.GRADUATION_FOLDER}/${CONFIG.GRADUATION_SUBFOLDERS.ucapan}\n- ${info.rootName}/${CONFIG.GRADUATION_FOLDER}/${CONFIG.GRADUATION_SUBFOLDERS.surat}`;
+  return notifyPanitia_(msg);
+}
+
+function refreshGraduationDriveCache() {
+  clearGraduationDriveCache_();
+  const ucapanFiles = getGraduationDriveFiles_('ucapan', true);
+  const suratFiles = getGraduationDriveFiles_('surat', true);
+  const msg = `Daftar file Drive Kelulusan diperbarui:\n- ${CONFIG.GRADUATION_SUBFOLDERS.ucapan}: ${ucapanFiles.length} file\n- ${CONFIG.GRADUATION_SUBFOLDERS.surat}: ${suratFiles.length} file`;
+  return notifyPanitia_(msg);
 }
 
 /**
@@ -848,6 +876,21 @@ function findGraduationByNim(nim) {
       return { found: false, pending: true, published: true, announced, scheduleText: settings.scheduleText };
     }
 
+    const isPassed = status.toUpperCase() === 'LULUS' || status.toUpperCase() === 'DITERIMA';
+    const departemen = cols.departemen >= 0 ? String(rows[i][cols.departemen] || '').trim() : '';
+    let ucapanPdfUrl = readCellUrl(i, cols.ucapanPdf);
+    let ucapanGdocsUrl = readCellUrl(i, cols.ucapanGdocs);
+    let suratPdfUrl = readCellUrl(i, cols.suratPdf);
+
+    // Fallback otomatis ke Google Drive (Kelulusan/Ucapan Pesan & Kelulusan/Surat Resmi Kelulusan)
+    // bila link di sheet dikosongkan. Hanya dijalankan untuk peserta LULUS / DITERIMA.
+    if (isPassed && (!ucapanPdfUrl || !ucapanGdocsUrl || !suratPdfUrl)) {
+      const driveAssets = findGraduationDriveAssets_(nim, departemen);
+      if (!ucapanPdfUrl && driveAssets.ucapanPdfUrl) ucapanPdfUrl = driveAssets.ucapanPdfUrl;
+      if (!ucapanGdocsUrl && driveAssets.ucapanGdocsUrl) ucapanGdocsUrl = driveAssets.ucapanGdocsUrl;
+      if (!suratPdfUrl && driveAssets.suratPdfUrl) suratPdfUrl = driveAssets.suratPdfUrl;
+    }
+
     return {
       found: true,
       published: true,
@@ -856,11 +899,11 @@ function findGraduationByNim(nim) {
         nim,
         nama: cols.nama >= 0 ? String(rows[i][cols.nama] || '').trim() : '',
         status,
-        departemen: cols.departemen >= 0 ? String(rows[i][cols.departemen] || '').trim() : '',
+        departemen,
         ucapanTeks: cols.ucapanTeks >= 0 ? String(rows[i][cols.ucapanTeks] || '').trim() : '',
-        ucapanPdfUrl: readCellUrl(i, cols.ucapanPdf),
-        ucapanGdocsUrl: readCellUrl(i, cols.ucapanGdocs),
-        suratPdfUrl: readCellUrl(i, cols.suratPdf),
+        ucapanPdfUrl,
+        ucapanGdocsUrl,
+        suratPdfUrl,
         photoUrl: findRegisteredPhotoByNim_(ss, nim)
       }
     };
@@ -896,6 +939,239 @@ function findRegisteredPhotoByNim_(ss, nim) {
     }
   }
   return '';
+}
+
+/* ============================ DRIVE KELULUSAN AUTO-LOOKUP ============================ */
+
+const DEPT_DRIVE_ALIASES = {
+  SEKBEND: ['SEKBEND', 'SEKBEN', 'SEKRETARISBENDAHARA'],
+  PSDM: ['PSDM'],
+  SOSIAL: ['SOSIAL'],
+  KASTRAD: ['KASTRAD'],
+  PENDPRO: ['PENDPRO'],
+  KESMA: ['KESMA'],
+  MEDIKOM: ['MEDIKOM'],
+  INTERNA: ['INTERNA'],
+  EXTERNA: ['EXTERNA'],
+  LITBANG: ['LITBANG']
+};
+
+function findSubfolderByAliases_(parentFolder, aliases) {
+  if (!parentFolder) return null;
+  const wanted = aliases.map(normalizeHeaderKey_);
+  const iter = parentFolder.getFolders();
+  while (iter.hasNext()) {
+    const f = iter.next();
+    if (wanted.indexOf(normalizeHeaderKey_(f.getName())) !== -1) {
+      return f;
+    }
+  }
+  return null;
+}
+
+function getOrCreateFolderFlexible_(parentFolder, canonicalName, aliases) {
+  const found = findSubfolderByAliases_(parentFolder, [canonicalName].concat(aliases || []));
+  if (found) return found;
+  return parentFolder.createFolder(canonicalName);
+}
+
+function ensureGraduationFolders_() {
+  const root = DriveApp.getFolderById(CONFIG.ROOT_DRIVE_FOLDER_ID);
+  const gradFolder = getOrCreateFolderFlexible_(root, CONFIG.GRADUATION_FOLDER, ['kelulusan', 'pengumuman kelulusan', 'pengumuman']);
+  const ucapanFolder = getOrCreateFolderFlexible_(gradFolder, CONFIG.GRADUATION_SUBFOLDERS.ucapan, ['ucapan dan pesan', 'ucapan_pesan', 'ucapanpesan', 'ucapan', 'pesan']);
+  const suratFolder = getOrCreateFolderFlexible_(gradFolder, CONFIG.GRADUATION_SUBFOLDERS.surat, ['surat resmi', 'surat penerimaan', 'surat kelulusan', 'surat']);
+  return {
+    rootName: root.getName(),
+    gradFolder,
+    ucapanFolder,
+    suratFolder
+  };
+}
+
+function getGraduationSubfolderReadOnly_(kind) {
+  try {
+    const root = DriveApp.getFolderById(CONFIG.ROOT_DRIVE_FOLDER_ID);
+    const gradFolder = findSubfolderByAliases_(root, [CONFIG.GRADUATION_FOLDER, 'kelulusan', 'pengumuman kelulusan', 'pengumuman']);
+    if (!gradFolder) return null;
+    if (kind === 'ucapan') {
+      return findSubfolderByAliases_(gradFolder, [CONFIG.GRADUATION_SUBFOLDERS.ucapan, 'ucapan dan pesan', 'ucapan_pesan', 'ucapanpesan', 'ucapan', 'pesan']);
+    }
+    if (kind === 'surat') {
+      return findSubfolderByAliases_(gradFolder, [CONFIG.GRADUATION_SUBFOLDERS.surat, 'surat resmi', 'surat penerimaan', 'surat kelulusan', 'surat']);
+    }
+    return null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function clearGraduationDriveCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.remove(CONFIG.DRIVE_CACHE_KEY_PREFIX + 'ucapan');
+    cache.remove(CONFIG.DRIVE_CACHE_KEY_PREFIX + 'surat');
+  } catch (err) {
+    // Abaikan bila cache tidak tersedia.
+  }
+}
+
+function getGraduationDriveFiles_(kind, bypassCache) {
+  const cacheKey = CONFIG.DRIVE_CACHE_KEY_PREFIX + kind;
+  let cache = null;
+  try {
+    cache = CacheService.getScriptCache();
+    if (!bypassCache) {
+      const cached = cache.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    }
+  } catch (err) {
+    cache = null;
+  }
+
+  const folder = getGraduationSubfolderReadOnly_(kind);
+  const items = [];
+  if (folder) {
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (file.isTrashed && file.isTrashed()) continue;
+      items.push({
+        id: file.getId(),
+        name: file.getName(),
+        mime: file.getMimeType(),
+        url: file.getUrl()
+      });
+    }
+  }
+
+  if (cache) {
+    try {
+      const json = JSON.stringify(items);
+      if (json.length < 95000) {
+        cache.put(cacheKey, json, CONFIG.DRIVE_CACHE_TTL_SEC);
+      }
+    } catch (err) {
+      // Abaikan bila melebihi batas ukuran cache.
+    }
+  }
+  return items;
+}
+
+function fileNameHasToken_(fileName, token) {
+  const cleanToken = String(token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!cleanToken) return false;
+  const upperName = String(fileName || '').toUpperCase();
+  const re = new RegExp(`(^|[^A-Z0-9])${cleanToken}([^A-Z0-9]|$)`);
+  return re.test(upperName);
+}
+
+function isPdfFileItem_(item) {
+  const mime = String(item.mime || '').toLowerCase();
+  const name = String(item.name || '').toLowerCase();
+  return mime === 'application/pdf' || name.endsWith('.pdf');
+}
+
+function isGdocsFileItem_(item) {
+  const mime = String(item.mime || '').toLowerCase();
+  return mime === 'application/vnd.google-apps.document';
+}
+
+function ensureFilePublicView_(fileId) {
+  try {
+    const file = DriveApp.getFileById(fileId);
+    const access = file.getSharingAccess();
+    if (access !== DriveApp.Access.ANYONE_WITH_LINK && access !== DriveApp.Access.ANYONE) {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    }
+    return file.getUrl();
+  } catch (err) {
+    return '';
+  }
+}
+
+function findGraduationDriveAssets_(nim, departemen) {
+  const result = {
+    ucapanPdfUrl: '',
+    ucapanGdocsUrl: '',
+    suratPdfUrl: ''
+  };
+
+  // 1) Surat Resmi Kelulusan (dicocokkan berdasarkan NIM)
+  const suratFiles = getGraduationDriveFiles_('surat', false);
+  const suratMatches = suratFiles.filter((f) => fileNameHasToken_(f.name, nim));
+  if (suratMatches.length) {
+    const preferredSurat = suratMatches.filter(isPdfFileItem_)[0] || suratMatches[0];
+    result.suratPdfUrl = ensureFilePublicView_(preferredSurat.id) || preferredSurat.url;
+  }
+
+  // 2) Ucapan Pesan (prioritas 1: per NIM, prioritas 2: per departemen)
+  const ucapanFiles = getGraduationDriveFiles_('ucapan', false);
+  const deptNorm = normalizeDeptToken_(departemen);
+  let deptAliases = DEPT_DRIVE_ALIASES[deptNorm] || [];
+  if (!deptAliases.length && deptNorm) {
+    Object.keys(DEPT_DRIVE_ALIASES).forEach((key) => {
+      if (deptAliases.length) return;
+      if (DEPT_DRIVE_ALIASES[key].some((alias) => fileNameHasToken_(departemen, alias))) {
+        deptAliases = DEPT_DRIVE_ALIASES[key];
+      }
+    });
+    if (!deptAliases.length) deptAliases = [deptNorm];
+  }
+
+  const pickUcapan = (matches) => {
+    if (!matches.length) return;
+    if (!result.ucapanPdfUrl) {
+      const pdf = matches.filter(isPdfFileItem_)[0];
+      if (pdf) result.ucapanPdfUrl = ensureFilePublicView_(pdf.id) || pdf.url;
+    }
+    if (!result.ucapanGdocsUrl) {
+      const doc = matches.filter(isGdocsFileItem_)[0];
+      if (doc) result.ucapanGdocsUrl = ensureFilePublicView_(doc.id) || doc.url;
+    }
+    // Jika file bukan PDF maupun GDocs (mis. gambar/JPG/PNG ucapan), taruh di tombol PDF/dokumen
+    if (!result.ucapanPdfUrl && !result.ucapanGdocsUrl) {
+      const fallback = matches[0];
+      result.ucapanPdfUrl = ensureFilePublicView_(fallback.id) || fallback.url;
+    }
+  };
+
+  const ucapanByNim = ucapanFiles.filter((f) => fileNameHasToken_(f.name, nim));
+  pickUcapan(ucapanByNim);
+
+  if (!result.ucapanPdfUrl && !result.ucapanGdocsUrl && deptAliases.length) {
+    const ucapanByDept = ucapanFiles.filter((f) => deptAliases.some((tok) => fileNameHasToken_(f.name, tok)));
+    pickUcapan(ucapanByDept);
+  }
+
+  return result;
+}
+
+function getGraduationDriveStatus_() {
+  let rootFolderFound = false;
+  let graduationFolderFound = false;
+  let ucapanFolderFound = false;
+  let suratFolderFound = false;
+  try {
+    const root = DriveApp.getFolderById(CONFIG.ROOT_DRIVE_FOLDER_ID);
+    rootFolderFound = Boolean(root);
+    const gradFolder = findSubfolderByAliases_(root, [CONFIG.GRADUATION_FOLDER, 'kelulusan', 'pengumuman kelulusan', 'pengumuman']);
+    graduationFolderFound = Boolean(gradFolder);
+    if (gradFolder) {
+      ucapanFolderFound = Boolean(findSubfolderByAliases_(gradFolder, [CONFIG.GRADUATION_SUBFOLDERS.ucapan, 'ucapan dan pesan', 'ucapan_pesan', 'ucapanpesan', 'ucapan', 'pesan']));
+      suratFolderFound = Boolean(findSubfolderByAliases_(gradFolder, [CONFIG.GRADUATION_SUBFOLDERS.surat, 'surat resmi', 'surat penerimaan', 'surat kelulusan', 'surat']));
+    }
+  } catch (err) {
+    // Biarkan false jika gagal membaca folder.
+  }
+
+  return {
+    rootFolderFound,
+    graduationFolderFound,
+    ucapanFolderFound,
+    suratFolderFound,
+    ucapanCount: ucapanFolderFound ? getGraduationDriveFiles_('ucapan', true).length : 0,
+    suratCount: suratFolderFound ? getGraduationDriveFiles_('surat', true).length : 0
+  };
 }
 
 /* ============================ URL HELPERS ============================ */
