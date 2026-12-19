@@ -96,6 +96,7 @@ function onOpen() {
       .addSeparator()
       .addItem('Buat Folder Kelulusan Drive', 'setupGraduationFolders')
       .addItem('Refresh Daftar File Drive Kelulusan', 'refreshGraduationDriveCache')
+      .addItem('Pasang Dropdown LULUS / TIDAK LULUS', 'pasangDropdownStatusKelulusan')
       .addSeparator()
       .addItem('Setup / Perbarui Sheet', 'setupSheets')
       .addToUi();
@@ -176,8 +177,98 @@ function setupSheets() {
   getRegistrationSheet_(ss);
   getGraduationSheet_(ss);
   getSettingsSheet_(ss);
+  applyGraduationDropdowns_(ss);
   ensureGraduationFolders_();
-  return 'Setup selesai: sheet Pendaftaran, Kelulusan, Pengaturan, serta folder Drive Kelulusan (Ucapan Pesan & Surat Resmi Kelulusan) siap.';
+  return 'Setup selesai: sheet Pendaftaran, Kelulusan (dengan dropdown LULUS / TIDAK LULUS), Pengaturan, serta folder Drive Kelulusan siap.';
+}
+
+function pasangDropdownStatusKelulusan() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  getGraduationSheet_(ss);
+  const info = applyGraduationDropdowns_(ss);
+  const msg = `Dropdown status kelulusan terpasang (${info.options.join(', ')}):\n- Sheet Kelulusan kolom Status: ${info.kelulusan ? 'OK' : 'kolom tidak ditemukan'}\n- Sheet Pendaftaran kolom status_kelulusan: ${info.pendaftaran ? 'OK' : 'kolom tidak ditemukan'}`;
+  return notifyPanitia_(msg);
+}
+
+function applyGraduationDropdowns_(ss) {
+  const options = ['LULUS', 'TIDAK LULUS', 'Dalam Proses'];
+  const result = { options, kelulusan: false, pendaftaran: false };
+  const rule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(options, true)
+    .setAllowInvalid(true)
+    .setHelpText('Pilih LULUS, TIDAK LULUS, atau Dalam Proses (belum diumumkan).')
+    .build();
+
+  const applyToColumn = (sheet, colIndexZeroBased) => {
+    if (!sheet || colIndexZeroBased < 0) return false;
+    const totalRows = Math.max(sheet.getMaxRows() - 1, 1);
+    const range = sheet.getRange(2, colIndexZeroBased + 1, totalRows, 1);
+    range.setDataValidation(rule);
+    return true;
+  };
+
+  const gradSheet = ss.getSheetByName(CONFIG.SHEET_GRADUATION);
+  if (gradSheet) {
+    const gradCols = getGraduationColumns_(gradSheet);
+    if (applyToColumn(gradSheet, gradCols.status)) {
+      result.kelulusan = true;
+      applyStatusConditionalFormatting_(gradSheet, gradCols.status);
+    }
+  }
+
+  const regSheet = ss.getSheetByName(CONFIG.SHEET_REGISTRATION);
+  if (regSheet) {
+    const regStatusCol = findColumn_(regSheet, ['status_kelulusan', 'status kelulusan']);
+    if (applyToColumn(regSheet, regStatusCol)) {
+      result.pendaftaran = true;
+      applyStatusConditionalFormatting_(regSheet, regStatusCol);
+    }
+  }
+
+  return result;
+}
+
+function applyStatusConditionalFormatting_(sheet, colIndexZeroBased) {
+  try {
+    const colNum = colIndexZeroBased + 1;
+    const totalRows = Math.max(sheet.getMaxRows() - 1, 1);
+    const targetRange = sheet.getRange(2, colNum, totalRows, 1);
+    const targetA1 = targetRange.getA1Notation();
+
+    // Hapus hanya rule lama yang menargetkan kolom status yang sama agar format lain tetap aman.
+    const keptRules = sheet.getConditionalFormatRules().filter((r) => {
+      const ranges = r.getRanges ? r.getRanges() : [];
+      return !ranges.some((rg) => rg.getA1Notation() === targetA1);
+    });
+
+    const newRules = [
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenTextEqualTo('LULUS')
+        .setBackground('#dcfce7')
+        .setFontColor('#166534')
+        .setBold(true)
+        .setRanges([targetRange])
+        .build(),
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenTextEqualTo('TIDAK LULUS')
+        .setBackground('#fee2e2')
+        .setFontColor('#991b1b')
+        .setBold(true)
+        .setRanges([targetRange])
+        .build(),
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenTextEqualTo('Dalam Proses')
+        .setBackground('#fef3c7')
+        .setFontColor('#92400e')
+        .setBold(true)
+        .setRanges([targetRange])
+        .build()
+    ];
+
+    sheet.setConditionalFormatRules(keptRules.concat(newRules));
+  } catch (err) {
+    // Abaikan jika pewarnaan bersyarat gagal diterapkan.
+  }
 }
 
 function setupGraduationFolders() {

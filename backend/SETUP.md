@@ -59,7 +59,7 @@ Sheet **Kelulusan** — kolom:
 
 `NIM | Nama | Status | Departemen | Ucapan Teks | Link Ucapan PDF | Link Ucapan GDocs | Link Surat Penerimaan PDF`
 
-- **Status** harus final: `LULUS`, `DITERIMA`, `TIDAK LULUS`, `TIDAK DITERIMA`, `DITOLAK`, atau `GAGAL`.
+- **Status** sudah dilengkapi **dropdown pilihan** otomatis (`LULUS`, `TIDAK LULUS`, `Dalam Proses`) beserta pewarnaan otomatis (hijau/merah/kuning) di sheet `Kelulusan` kolom `Status` dan sheet `Pendaftaran` kolom `status_kelulusan`. Jalankan `setupSheets` atau klik **Panel Panitia → Pasang Dropdown LULUS / TIDAK LULUS** bila ingin memasang ulang. (Status lain seperti `DITERIMA`, `TIDAK DITERIMA`, `DITOLAK`, atau `GAGAL` tetap didukung.)
 - **Kontrol rilis panitia (sheet `Pengaturan` atau menu `Panel Panitia`):**
   - `tampilkan_pengumuman` = **`TIDAK`** (default): semua peserta akan melihat **"Belum Ada Hasil Kelulusan"** meskipun data di sheet **Kelulusan** sudah terisi.
   - Ubah menjadi **`YA`** (atau klik **Panel Panitia → Buka Pengumuman Kelulusan (YA)**) saat panitia siap merilis hasil.
