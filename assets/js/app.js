@@ -1250,7 +1250,7 @@ function renderGraduationResult(rec) {
   document.getElementById('grad-name').textContent = rec.nama || '-';
   document.getElementById('grad-nim').textContent = `NIM: ${normalizeNim(rec.nim)}`;
   document.getElementById('grad-dept-label').textContent = isPassed ? 'Departemen Diterima:' : 'Status Seleksi:';
-  document.getElementById('grad-dept').textContent = isPassed ? (rec.departemen || '-') : 'Tidak Diterima pada Periode Ini';
+  document.getElementById('grad-dept').textContent = isPassed ? (rec.departemen || '-') : 'Mohon maaf Anda belum diterima pada periode ini';
   document.getElementById('grad-greeting-text').textContent = isPassed
     ? `Selamat atas amanah barumu bersama ${rec.departemen || 'departemen pilihanmu'} di Kabinet Resonansi Juang.`
     : 'Setiap langkah dan proses yang telah kamu jalani adalah bagian dari perjalanan bertumbuh. Tetap berkarya untuk KBMK Unsoed!';
