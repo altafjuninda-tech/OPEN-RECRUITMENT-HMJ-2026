@@ -1258,7 +1258,7 @@ function renderGraduationResult(rec) {
   const photoEl = document.getElementById('grad-photo');
   const localProfile = getAllProfiles()[normalizeNim(rec.nim)];
   photoEl.src = rec.photoUrl || localProfile?.photoPreview || 'assets/img/dept-psdm.jpg';
-  photoEl.classList.toggle('is-blurred', !isPassed);
+  photoEl.classList.remove('is-blurred');
 
   const deptKey = String(rec.deptId || rec.departemen || '').toUpperCase();
   const matchedDept = APP_CONFIG.DEPARTMENTS.find(

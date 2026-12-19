@@ -1061,11 +1061,6 @@ body {
   object-position: 50% 20%;
 }
 
-.grad-photo.is-blurred {
-  filter: blur(5px) brightness(0.88);
-  transform: scale(1.05);
-}
-
 .grad-dept-box {
   margin-top: 8px;
   font-size: 0.92rem;
